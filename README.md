@@ -1,5 +1,5 @@
-# Kian Academy
+# KLEVER Academy
 
-My learning resources and the work I create from them, published as a static portfolio.
+Kian's learning portfolio: resources and the work created from them, published as a static site. A subsidiary of [KLEVER](https://github.com/klever-lab).
 
-[Live site](https://kianbahasadri.github.io/kian-academy/) · [Project documentation](docs/README.md)
+[Live site](https://klever-lab.github.io/klever-academy/) · [Project documentation](docs/README.md)

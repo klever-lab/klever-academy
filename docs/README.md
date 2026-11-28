@@ -1,4 +1,4 @@
-# Kian Academy documentation
+# KLEVER Academy documentation
 
 - [Learning data](learning-data.md) — Catalog and practice entries, validation, and source records.
 - [Interface](interface.md) — The two collections, shared table controls, and detail panels.

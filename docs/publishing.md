@@ -12,4 +12,4 @@ The **Deploy GitHub Pages** workflow starts on pushes to `main`. It also support
 
 The repository uses GitHub Actions as its Pages source. The workflow gets its credentials from GitHub and requires no repository deployment secrets. Validation, build, or test failures stop the new artifact from deploying. Check the run and open the [live site linked from the README](../README.md) after it succeeds.
 
-Vite builds relative asset URLs with `base: './'`, including the favicon linked by `index.html`. [Hash navigation](interface.md) keeps both collections under the same project URL, `/kian-academy/`. [Vite configuration](../vite.config.ts) · [Page entry](../index.html)
+Vite builds relative asset URLs with `base: './'`, including the favicon linked by `index.html`. [Hash navigation](interface.md) keeps both collections under the same project URL, `/klever-academy/`. [Vite configuration](../vite.config.ts) · [Page entry](../index.html)

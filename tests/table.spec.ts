@@ -329,6 +329,7 @@ test('CSV exports matching rows and visible column order with correct quoting', 
   await page.keyboard.press('Escape');
   await (await options(page, 'Format')).getByRole('menuitem', { name: 'Move left', exact: true }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV', exact: true }).click()]);
+  expect(download.suggestedFilename()).toBe('klever-academy-resources.csv');
   const csv = await readFile((await download.path())!, 'utf8');
   expect(csv).toContain('"Format","Resource","Tier","Progress","Practice","Notes"');
   expect(csv).toContain('"A note with ""quotes"", and a comma.\nSecond paragraph."');

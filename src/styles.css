@@ -222,6 +222,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 2px; }
 .dialog-body { padding: 26px; }
 .collection-info p { color: var(--muted); font-size: 13px; line-height: 1.7; }
 .collection-info h3 { margin: 24px 0 8px; }
+.collection-info .subsidiary-note { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; }
+.subsidiary-note a { color: var(--ink); }
 .dialog.resource-guide { width: min(940px, calc(100vw - 24px)); }
 .resource-guide .dialog-header { padding: 22px 26px; background: linear-gradient(110deg, var(--blue-soft), var(--canvas) 85%); }
 .resource-guide .dialog-header h2 { font-size: clamp(21px, 3vw, 28px); letter-spacing: -.035em; line-height: 1.2; }

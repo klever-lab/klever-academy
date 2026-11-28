@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Kian Academy is Kian's public, read-only learning portfolio.
+KLEVER Academy is Kian's public, read-only learning portfolio under KLEVER.
 
 ## Rules
 

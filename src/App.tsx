@@ -17,7 +17,7 @@ import type { TableViewUpdate } from './components/CollectionTable';
 type Filters = { search: string; status: string; subject: string; format: string; tier: string; resource: string };
 type Modal = { type: 'resource' | 'practice'; id: string } | { type: 'info' | 'shortcuts' } | { type: 'commands'; mode: CommandMode } | null;
 type Theme = 'dark' | 'light';
-const repositoryUrl = 'https://github.com/KianBahasadri/kian-academy';
+const repositoryUrl = 'https://github.com/klever-lab/klever-academy';
 const emptyFilters = (): Filters => ({ search: '', status: 'all', subject: 'all', format: 'all', tier: 'all', resource: 'all' });
 const currentPage = (): CollectionPage => window.location.hash.startsWith('#/practice') ? 'practice' : 'resources';
 
@@ -73,7 +73,7 @@ export default function App() {
     follow();
     return () => preference.removeEventListener('change', follow);
   }, []);
-  useEffect(() => { document.title = `Kian Academy · ${isResources ? 'Resources' : 'Practice'}`; }, [isResources]);
+  useEffect(() => { document.title = `KLEVER Academy · ${isResources ? 'Resources' : 'Practice'}`; }, [isResources]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#080b0d' : '#ecefec');
@@ -134,7 +134,7 @@ export default function App() {
   return <div className="app-shell">
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     <header className="topbar">
-      <a href="#/resources" className="brand" aria-label="Kian Academy home"><svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 7v18M24 7 12 18m5-5 8 12" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg><span>Kian<span className="brand-secondary"> Academy</span></span></a>
+      <a href="#/resources" className="brand" aria-label="KLEVER Academy home"><svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 7v18M24 7 12 18m5-5 8 12" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg><span>KLEVER<span className="brand-secondary"> Academy</span></span></a>
       <nav aria-label="Main navigation" className="main-nav"><a href="#/resources" aria-current={isResources ? 'page' : undefined}><Library size={17} /><span>Resources</span></a><a href="#/practice" aria-current={!isResources ? 'page' : undefined}><NotebookPen size={17} /><span>Practice</span>{library.practice.length > 0 && <span className="nav-count">{library.practice.length}</span>}</a></nav>
       <div className="topbar-utilities"><button ref={launcherRef} type="button" className="search-launcher" title="Open search and commands" aria-label="Open search and commands" aria-keyshortcuts="Control+k Meta+k Control+Space" aria-haspopup="dialog" aria-expanded={modal?.type === 'commands'} onClick={() => setModal({ type: 'commands', mode: 'commands' })}><Search size={15} aria-hidden="true" focusable="false" /></button><button type="button" className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => toggleTheme()}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><span className="utility-divider" /><a className="source-button" aria-label="View source" href={repositoryUrl} target="_blank" rel="noopener noreferrer"><Github size={16} /><span>View source</span><ArrowUpRight size={13} /></a></div>
     </header>

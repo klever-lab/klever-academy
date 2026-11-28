@@ -68,8 +68,11 @@ test('loads committed data using only local static assets and no browser storage
   await page.goto('/');
   await expect(page.locator('tbody tr')).toHaveCount(published.resources.length);
   await expect(page.getByRole('button', { name: /sign in|add resource|create practice/i })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'View source' })).toHaveAttribute('href', 'https://github.com/KianBahasadri/kian-academy');
+  await expect(page.getByRole('link', { name: 'View source' })).toHaveAttribute('href', 'https://github.com/klever-lab/klever-academy');
+  await expect(page.getByRole('link', { name: 'KLEVER Academy home', exact: true })).toHaveText('KLEVER Academy');
+  await expect(page).toHaveTitle('KLEVER Academy · Resources');
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await expect(page).toHaveTitle('KLEVER Academy · Practice');
   if (published.practice.length) await expect(page.locator('tbody tr')).toHaveCount(published.practice.length);
   else await expect(page.getByRole('heading', { name: 'No practice published yet' })).toBeVisible();
   expect(errors).toEqual([]); expect(unexpectedRequests).toEqual([]);
@@ -369,7 +372,9 @@ test('Help appears beneath View source and opens the current collection guide wi
       const bounds = heading.getBoundingClientRect(); return bounds.width <= 1 && bounds.height <= 1;
     })).toBe(true);
     await help.click();
-    await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: title, exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'KLEVER', exact: true })).toHaveAttribute('href', 'https://github.com/klever-lab');
     await page.keyboard.press('Escape');
     await expect(help).toBeFocused();
   }

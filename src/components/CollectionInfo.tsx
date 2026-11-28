@@ -62,6 +62,7 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
         <summary><SlidersHorizontal size={16} aria-hidden="true" />Table controls<ChevronDown size={16} aria-hidden="true" /></summary>
         <TableHelp />
       </details> : <><h3>Table controls</h3><TableHelp /></>}
+      <p className="subsidiary-note">KLEVER Academy is a subsidiary of <a href="https://github.com/klever-lab" target="_blank" rel="noopener noreferrer">KLEVER</a>.</p>
     </div>
   </Dialog>;
 }
