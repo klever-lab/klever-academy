@@ -198,6 +198,7 @@ def update_catalog(command, items, dry_run):
                 message = f"{command.capitalize()} {subject}"
                 subprocess.run(["git", "commit", "--only", "-m", message, "--", path], cwd=ROOT, check=True)
                 subprocess.run(["npm", "run", "build"], cwd=ROOT, check=True)
+                subprocess.run(["npm", "run", "test:server"], cwd=ROOT, check=True)
                 subprocess.run(["npm", "test"], cwd=ROOT, check=True)
                 try:
                     subprocess.run(["git", "push", "origin", "main"], cwd=ROOT, check=True)

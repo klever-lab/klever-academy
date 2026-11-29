@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, CircleHelp, Github, Library, Moon, NotebookPen, Search, Sun, X } from 'lucide-react';
 import { practiceFormats, resourceFormats, resourceTiers } from './model';
-import { library } from './library';
+import type { Library as LibraryData } from './model';
+import { loadLibrary } from './library';
 import { Select } from './components/ui';
 import { PracticeDetails, ResourceDetails } from './components/Details';
 import { CollectionInfo } from './components/CollectionInfo';
@@ -22,14 +23,35 @@ const emptyFilters = (): Filters => ({ search: '', status: 'all', subject: 'all'
 const currentPage = (): CollectionPage => window.location.hash.startsWith('#/practice') ? 'practice' : 'resources';
 
 export default function App() {
+  const [library, setLibrary] = useState<LibraryData | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    loadLibrary().then(data => { if (active) setLibrary(data); }).catch(reason => {
+      if (active) setError(reason instanceof Error ? reason.message : String(reason));
+    });
+    return () => { active = false; };
+  }, []);
+  if (!library) return <div className="app-shell">
+    <main id="main-content" className="resources-page" tabIndex={-1}>
+      <div className="empty-state">
+        <h1>{error ? 'Library unavailable' : 'KLEVER Academy'}</h1>
+        <p role={error ? 'alert' : 'status'}>{error || 'Loading the published catalog…'}</p>
+      </div>
+    </main>
+  </div>;
+  return <Academy library={library} />;
+}
+
+function Academy({ library }: { library: LibraryData }) {
   const [page, setPage] = useState(currentPage);
   const [allFilters, setAllFilters] = useState<Record<CollectionPage, Filters>>(() => ({ resources: emptyFilters(), practice: emptyFilters() }));
   const [modal, setModal] = useState<Modal>(null);
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const manualTheme = useRef(false);
   const [tableViews, setTableViews] = useState<Record<CollectionPage, TableView>>(() => ({ resources: createTableView(resourceColumns, defaultResourceColumns), practice: createTableView(practiceColumns, defaultPracticeColumns) }));
-  const model = useMemo(() => collectionModel(library), []);
-  const practiceDefinition = useMemo(() => practiceColumns.map(column => column.key === 'resource' ? { ...column, choices: [{ value: 'independent', label: 'Independent' }, ...library.resources.map(resource => ({ value: resource.id, label: resource.title }))] } : column), []);
+  const model = useMemo(() => collectionModel(library), [library]);
+  const practiceDefinition = useMemo(() => practiceColumns.map(column => column.key === 'resource' ? { ...column, choices: [{ value: 'independent', label: 'Independent' }, ...library.resources.map(resource => ({ value: resource.id, label: resource.title }))] } : column), [library]);
   const searchRef = useRef<HTMLInputElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const filters = allFilters[page];
@@ -101,7 +123,7 @@ export default function App() {
   const collection = isResources ? library.resources : library.practice;
   const subjectOptions = [...new Set(collection.flatMap(item => 'subjects' in item ? item.subjects : [item.subject]))].sort();
   const counts = Object.fromEntries(['all', 'prerequisites', 'planned', 'learning', 'completed', 'draft', 'finished'].map(status => [status, status === 'all' ? collection.length : collection.filter(item => item.status === status).length]));
-  const resourceById = useMemo(() => new Map(library.resources.map(resource => [resource.id, resource])), []);
+  const resourceById = useMemo(() => new Map(library.resources.map(resource => [resource.id, resource])), [library.resources]);
   const candidates = collection.filter(item => {
     const related = 'resourceId' in item && item.resourceId ? resourceById.get(item.resourceId)?.title ?? '' : '';
     const subjects = 'subjects' in item ? item.subjects : [item.subject];

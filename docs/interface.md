@@ -1,6 +1,6 @@
 # Interface
 
-The React app opens Resources at `#/resources` and Practice at `#/practice`. Opening the site without a hash shows Resources. The theme starts from the browser's color-scheme preference and follows live preference changes until the theme button, Alt+Shift+T, or the Toggle theme command selects a theme for the rest of the page's lifetime; reloading returns to the current system preference. Search, filters, column preferences, and sort priorities are held in memory, with independent collection settings. Reloading resets the view settings. [App](../src/App.tsx)
+The React app opens Resources at `#/resources` and Practice at `#/practice`. Opening the site without a hash shows Resources. On load it fetches `/api/library` and validates the response; a loading message or a read-only error state replaces the collections if the request fails. The theme starts from the browser's color-scheme preference and follows live preference changes until the theme button, Alt+Shift+T, or the Toggle theme command selects a theme for the rest of the page's lifetime; reloading returns to the current system preference. Search, filters, column preferences, and sort priorities are held in memory, with independent collection settings. Reloading resets the view settings and fetches the current SQLite-backed catalog. [App](../src/App.tsx) · [Catalog request](../src/library.ts)
 
 ## Browsing
 
@@ -24,4 +24,4 @@ Select a row's title to open its detail panel. Arrow keys move between rows, wit
 
 ## Visual style
 
-The compact controls and tables are adapted from Grakata. The stylesheet defines color tokens for both themes, scrollable tables, a pinned first column on wide screens, and full-height detail panels on phones. IBM Plex fonts and Lucide icons ship with the static build. [Stylesheet](../src/styles.css) · [Bundled fonts](../src/main.tsx) · [Grakata collection table](https://github.com/KianBahasadri/warframe-toolkit/blob/5f35efbfb9e93950930fa484b1060c8ebd954d7d/src/components/CollectionTable.tsx)
+The compact controls and tables are adapted from Grakata. The stylesheet defines color tokens for both themes, scrollable tables, a pinned first column on wide screens, and full-height detail panels on phones. IBM Plex fonts and Lucide icons ship with the production bundle. [Stylesheet](../src/styles.css) · [Bundled fonts](../src/main.tsx) · [Grakata collection table](https://github.com/KianBahasadri/warframe-toolkit/blob/5f35efbfb9e93950930fa484b1060c8ebd954d7d/src/components/CollectionTable.tsx)

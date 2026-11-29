@@ -3,7 +3,11 @@ import type { Page } from '@playwright/test';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import type { Library, Resource } from '../src/model';
 import { validateLibrary } from '../src/model';
@@ -31,8 +35,58 @@ const fixture: Library = {
 };
 
 async function useFixture(page: Page, read: () => Library = () => fixture) {
-  await page.route('**/src/library.ts', route => route.fulfill({ contentType: 'application/javascript', body: `export const library = ${JSON.stringify(validateLibrary(read()))};` }));
+  await page.route('**/api/library', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(validateLibrary(read())) }));
   await page.goto('/');
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  return port;
+}
+
+async function startIsolatedServer() {
+  const dataDirectory = await mkdtemp(join(tmpdir(), 'academy-playwright-'));
+  const port = await freePort();
+  const baseURL = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server/index.ts'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      ACADEMY_PORT: String(port),
+      ACADEMY_DATA: dataDirectory,
+      ACADEMY_DIST: join(process.cwd(), 'dist'),
+      ACADEMY_LIBRARY: join(process.cwd(), 'data/library.json'),
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  let ready = false;
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error(`Test server exited early: ${stderr}`);
+    try {
+      if ((await fetch(`${baseURL}/healthz`)).ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (!ready) {
+    child.kill('SIGTERM');
+    throw new Error(`Test server did not become healthy: ${stderr}`);
+  }
+  return {
+    baseURL,
+    databaseFile: join(dataDirectory, 'academy.sqlite'),
+    async stop() {
+      if (child.exitCode === null) child.kill('SIGTERM');
+      await Promise.race([once(child, 'exit'), new Promise(resolve => setTimeout(resolve, 3000))]);
+      if (child.exitCode === null) child.kill('SIGKILL');
+      await rm(dataDirectory, { recursive: true, force: true });
+    },
+  };
 }
 
 const themeTokens = {
@@ -53,13 +107,13 @@ async function expectTheme(page: Page, theme: keyof typeof themeTokens) {
   })).toEqual({ canvas: expected.canvas, colorScheme: expected.colorScheme });
 }
 
-test('loads committed data using only local static assets and no browser storage', async ({ page, baseURL }) => {
+test('serves the committed catalog from SQLite using only first-party requests and no browser storage', async ({ page, baseURL }) => {
   const siteOrigin = new URL(baseURL!).origin;
-  const errors: string[] = [], unexpectedRequests: string[] = [];
+  const errors: string[] = [], externalRequests: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.origin !== siteOrigin || url.pathname === '/api' || url.pathname.startsWith('/api/')) unexpectedRequests.push(url.href);
+    if (['http:', 'https:'].includes(url.protocol) && url.origin !== siteOrigin) externalRequests.push(url.href);
   });
   await page.addInitScript(() => {
     const forbidden = () => { throw new Error('The published page must not use browser storage'); };
@@ -71,11 +125,69 @@ test('loads committed data using only local static assets and no browser storage
   await expect(page.getByRole('link', { name: 'View source' })).toHaveAttribute('href', 'https://github.com/klever-lab/klever-academy');
   await expect(page.getByRole('link', { name: 'KLEVER Academy home', exact: true })).toHaveText('KLEVER Academy');
   await expect(page).toHaveTitle('KLEVER Academy · Resources');
+
+  const health = await page.request.get(`${baseURL}/healthz`);
+  expect(health.status()).toBe(200);
+  expect(await health.json()).toEqual({ ok: true });
+  const api = await page.request.get(`${baseURL}/api/library`);
+  expect(api.status()).toBe(200);
+  expect(api.headers()['cache-control']).toBe('no-store');
+  expect(await api.json()).toEqual(validateLibrary(published));
+
+  const fallback = await page.request.get(`${baseURL}/practice`);
+  expect(fallback.status()).toBe(200);
+  expect(await fallback.text()).toContain('<div id="root"></div>');
+  await page.goto('/practice');
+  await expect(page.locator('.app-shell')).toBeVisible();
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await expect(page).toHaveTitle('KLEVER Academy · Practice');
   if (published.practice.length) await expect(page.locator('tbody tr')).toHaveCount(published.practice.length);
   else await expect(page.getByRole('heading', { name: 'No practice published yet' })).toBeVisible();
-  expect(errors).toEqual([]); expect(unexpectedRequests).toEqual([]);
+
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, '']);
+  expect(errors).toEqual([]); expect(externalRequests).toEqual([]);
+});
+
+test('shows a loading state while the catalog request is pending', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/library', async route => { await pending; await route.continue(); });
+  await page.goto('/');
+  await expect(page.getByRole('status')).toHaveText('Loading the published catalog…');
+  release();
+  await expect(page.locator('tbody tr')).toHaveCount(published.resources.length);
+});
+
+test('shows a read-only error state when the catalog request fails', async ({ page }) => {
+  await page.route('**/api/library', route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Library unavailable"}' }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Library unavailable', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('status 500');
+  await expect(page.locator('tbody')).toHaveCount(0);
+});
+
+test('reload reflects catalog changes written to the live SQLite database', async ({ page }) => {
+  const server = await startIsolatedServer();
+  try {
+    await page.goto(server.baseURL);
+    await expect(page.locator('tbody tr')).toHaveCount(published.resources.length);
+    const target = published.resources[0];
+    const marker = 'Notes updated directly in SQLite during the test.';
+    const db = new DatabaseSync(server.databaseFile);
+    try {
+      db.prepare('UPDATE resources SET notes = ? WHERE id = ?').run(marker, target.id);
+    } finally {
+      db.close();
+    }
+    await page.reload();
+    await page.getByRole('button', { name: `Details for ${target.title}`, exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText(marker);
+    const api = await page.request.get(`${server.baseURL}/api/library`);
+    const updated = await api.json() as Library;
+    expect(updated.resources.find(resource => resource.id === target.id)?.notes).toBe(marker);
+  } finally {
+    await server.stop();
+  }
 });
 
 test('theme starts from the system preference and follows live changes before a manual choice', async ({ page }) => {
@@ -132,7 +244,7 @@ test('manual theme choices stop system updates across controls and navigation un
 test('the head applies the startup theme before the application module runs', async ({ page }) => {
   let release!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
-  await page.route(/\/src\/main\.tsx/, async route => { await blocked; await route.continue(); });
+  await page.route(/\/assets\/[^/]+\.js$/, async route => { await blocked; await route.continue(); });
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/', { waitUntil: 'commit' });
   await page.waitForSelector('meta[name="theme-color"]', { state: 'attached' });

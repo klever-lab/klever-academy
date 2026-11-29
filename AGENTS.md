@@ -13,12 +13,13 @@ KLEVER Academy is Kian's public, read-only learning portfolio under KLEVER.
 - Commit learning updates to the [published catalog](docs/learning-data.md). Keep learning resources and Kian's authored practice distinct. Never invent learning progress or authored work.
 - Determine routine resource classifications yourself using the catalog, published prerequisites, and available context. Classify resources using the published tier rules. Derive prerequisite readiness from catalog completions and record learning progress only from Kian’s updates.
 - Use sourced, edition-specific bibliographic facts in resource panels. Do not add generated descriptions, audience commentary, study prompts, or invented notes. Show resource tiers as compact metadata tags without explanatory panel sections.
-- Keep the portfolio static and read-only. Do not add accounts, a backend, browser persistence, or visitor editing controls. Keep filters and theme state transient.
+- Keep the portfolio public and read-only. The Node server may read the SQLite catalog and serve assets, but do not add accounts, write APIs, browser persistence, or visitor editing controls. Keep filters and theme state transient.
+- Treat [data/library.json](data/library.json) as the source catalog and SQLite as derived state. Seed or sync the database from validated catalog data; never edit SQLite as the source of truth.
 - Preserve the Grakata-derived visual style and compact controls in `src/styles.css`. Use `~/warframe-toolkit` as a read-only reference.
-- Invalid learning data must fail the build. Do not silently replace or drop invalid entries or relationships between resources and practice.
+- Invalid learning data must fail the build and server startup. Do not silently replace or drop invalid entries or relationships between resources and practice.
 - Keep tasks quick and focused. Commit requested edits promptly and include any workflow instruction changes with the associated work. Batch broader reviews, routine validation, pushes, and deployment checks after roughly five small commits unless Kian asks sooner.
-- Run `npm run build` when validating a batch before pushing. Also run `npm test` for changes to interactions or published data handling. Follow the [development guide](docs/development.md) for the local ports and Chromium settings.
-- Publish through `main` and keep asset URLs compatible with project prefixes. Verify the GitHub Actions Pages deployment and resolve failures before reporting the batch deployed.
+- Run `npm run build` and `npm run test:server` when validating a batch before pushing. Also run `npm test` for changes to interactions or published data handling. Follow the [development guide](docs/development.md) for the local ports and Chromium settings.
+- Publish through `main`. GitHub Actions tests the app, builds and pushes `ghcr.io/klever-lab/klever-academy`, and the Guaranine updater rolls `deployment/klever-academy` when the `main` digest changes. Verify the workflow and rollout before reporting the batch deployed. Do not use `kubectl` from headless workers; the [publishing guide](docs/publishing.md) owns the one-time operator bootstrap.
 
 ## Documentation (read/write)
 

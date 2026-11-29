@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run validate:data
+      - run: npm run build
+      - run: npm run test:server
+      - run: npx --no-install playwright install chromium
+      - name: Test against the Node + SQLite server
+        run: |
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())')"
+          npm test
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build, smoke-test, and push the image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/klever-lab/klever-academy
+        run: |
+          set -euo pipefail
+          SHA_TAG="sha-${GITHUB_SHA::12}"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:main" -t "$IMAGE:$SHA_TAG" .
+          docker volume create academy-smoke-data
+          docker run --detach --name academy-smoke \
+            --user 10001:10001 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --mount type=volume,src=academy-smoke-data,dst=/var/lib/klever-academy \
+            --publish 18080:8080 "$IMAGE:main"
+          cleanup() {
+            docker rm --force academy-smoke >/dev/null 2>&1 || true
+            docker volume rm academy-smoke-data >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:18080/healthz
+          curl --fail --silent http://127.0.0.1:18080/api/library \
+            | node -e 'let body=""; process.stdin.on("data", chunk => body += chunk); process.stdin.on("end", () => { const data = JSON.parse(body); if (!Array.isArray(data.resources) || data.resources.length === 0) process.exit(1); console.log(`Smoke tested ${data.resources.length} resources.`); });'
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:main"
+          docker push "$IMAGE:$SHA_TAG"

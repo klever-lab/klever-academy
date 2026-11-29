@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: klever-academy
+  namespace: klever-academy
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: klever-academy}
+  template:
+    metadata:
+      labels: {app: klever-academy}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: klever-academy
+          image: ghcr.io/klever-lab/klever-academy:main
+          ports:
+            - {name: http, containerPort: 8080, protocol: TCP}
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: ACADEMY_DATA, value: /var/lib/klever-academy}
+            - {name: ACADEMY_HOST, value: 0.0.0.0}
+            - {name: ACADEMY_PORT, value: "8080"}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            timeoutSeconds: 3
+            failureThreshold: 6
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/klever-academy}
+            - {name: app-tmp, mountPath: /tmp}
+        - name: tailscale
+          image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: TS_HOSTNAME, value: klever-academy}
+            - {name: TS_AUTH_ONCE, value: "true"}
+            - {name: TS_USERSPACE, value: "true"}
+            - {name: TS_ACCEPT_DNS, value: "false"}
+            - {name: TS_KUBE_SECRET, value: ""}
+            - {name: TS_EXTRA_ARGS, value: "--accept-routes=false --ssh=false"}
+            - {name: TS_STATE_DIR, value: /data/tailscale}
+            - {name: TS_SOCKET, value: /tmp/tailscaled.sock}
+            - {name: TS_SERVE_CONFIG, value: /etc/tailscale/serve.json}
+            - {name: TS_ENABLE_HEALTH_CHECK, value: "true"}
+            - {name: TS_LOCAL_ADDR_PORT, value: "0.0.0.0:9002"}
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef: {name: klever-academy-tailnet, key: authkey}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 9002}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tailscale-tmp, mountPath: /tmp}
+            - {name: serve, mountPath: /etc/tailscale, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: klever-academy}
+        - name: serve
+          configMap: {name: klever-academy-tailscale}
+        - name: app-tmp
+          emptyDir: {}
+        - name: tailscale-tmp
+          emptyDir: {sizeLimit: 16Mi}

@@ -1,6 +1,6 @@
 # Learning data
 
-[The published library](../data/library.json) holds the discipline definitions and two collections. Resources are material Kian learns from. Practice is Kian's own work, including writing, videos, and projects. Everything in the file is public, including practice drafts. For the release process, see [Publishing](publishing.md).
+[The published library](../data/library.json) holds the discipline definitions and two collections. It is the source of truth for the read-only SQLite database that serves the site. Resources are material Kian learns from. Practice is Kian's own work, including writing, videos, and projects. Everything in the file is public, including practice drafts. For the release process, see [Publishing](publishing.md).
 
 Use `version: 1` and keep both `resources` and `practice` as arrays. Give each entry a nonempty `id` and `title`. IDs must be unique within their collection and should remain stable across edits. Use ISO 8601 for `createdAt` and `updatedAt`. The validator requires parseable date strings.
 
@@ -112,6 +112,6 @@ Put published writing in `content`. Use `url` for an HTTP or HTTPS link to a vid
 
 ## Validation and origin
 
-The browser imports the library JSON through [src/library.ts](../src/library.ts). The [data model](../src/model.ts) validates the complete object and checks links from practice entries to resource IDs. The [command-line validator](../scripts/validate-data.mjs) uses the same function. It exits with an error when the file is unreadable, invalid JSON, or violates the data contract.
+The browser fetches the catalog from `/api/library` through [src/library.ts](../src/library.ts). The Node server seeds SQLite from [the published library](../data/library.json) after validation, then queries it for each API response; SQLite is derived state, never the source of truth. API responses include the computed readiness status, while the file stores only `planned`, `learning`, or `completed`. The [data model](../src/model.ts) validates the complete object, checks links from practice entries to resource IDs, and computes prerequisite readiness. The [command-line validator](../scripts/validate-data.mjs) uses the same function. It exits with an error when the file is unreadable, invalid JSON, or violates the data contract. Invalid data also fails server startup before the existing database is replaced. `npm run db:sync` performs the same validate-and-sync step explicitly during development.
 
 The first seven resources came from the original curriculum. Their IDs, titles, authors, links, and tiers were retained. The restoration started with zero recorded progress and an empty practice list because the source contained resource records alone. Creation timestamps on the restored entries record when they entered the published catalog, and update timestamps record later edits. [Original curriculum](https://github.com/klever-lab/klever-academy/blob/7642e74/js/curriculum.js)

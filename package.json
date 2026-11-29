@@ -3,11 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "node scripts/dev.mjs",
     "build": "npm run validate:data && tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1",
+    "start": "node server/index.ts",
+    "db:sync": "node server/sync.ts",
+    "pretest": "npm run build",
     "test": "playwright test",
+    "test:server": "node --test server/*.test.ts",
     "validate:data": "node scripts/validate-data.mjs"
   },
   "dependencies": {
