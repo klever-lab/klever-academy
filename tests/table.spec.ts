@@ -3,18 +3,37 @@ import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { Library, Resource } from '../src/model';
 import { filterRows, sortRows } from '../src/table';
+import { testDisciplines, testTaxonomy } from './fixtures';
 import { chooseOption } from './helpers';
 
 const date = '2026-10-26T12:00:00Z';
-const resource = (id: string, title: string, patch: Partial<Resource> = {}): Resource => ({ id, title, creator: 'Ann', format: 'Book', tier: 2, subjects: ['Psychology'], url: '', description: '', notes: '', status: 'learning', progress: 40, createdAt: date, updatedAt: date, ...patch });
+const resource = (id: string, title: string, patch: Partial<Resource> = {}): Resource => ({
+  id,
+  title,
+  creator: 'Ann',
+  format: 'Book',
+  tier: 2,
+  topics: ['T10006'],
+  keywords: ['psychotherapy'],
+  url: '',
+  description: '',
+  notes: '',
+  status: 'learning',
+  progress: 40,
+  createdAt: date,
+  updatedAt: date,
+  ...patch,
+});
+
 const fixture: Library = {
   version: 1,
-  disciplines: { Biology: ['Genetics', 'Physiology', 'Ecology', 'Evolution'], Psychology: ['Cognition', 'Development', 'Social psychology', 'Research methods'] },
+  taxonomy: testTaxonomy,
+  disciplines: testDisciplines,
   resources: [
-    resource('gamma', 'Gamma', { subjects: ['Biology'], status: 'completed', progress: 100 }),
-    resource('epsilon', 'Epsilon', { creator: 'Zed' }),
-    resource('beta', 'Beta', { creator: 'Zed', format: 'Article', tier: 1, status: 'planned', progress: 0 }),
-    resource('delta', 'Delta', { creator: '', format: 'Course', subjects: ['Biology'], tier: 3 }),
+    resource('gamma', 'Gamma', { topics: ['T10004', 'T10005'], keywords: ['neuroscience'], status: 'completed', progress: 100 }),
+    resource('epsilon', 'Epsilon', { creator: 'Zed', topics: ['T10006', 'T10005'], keywords: ['psychotherapy', 'neuroscience'] }),
+    resource('beta', 'Beta', { creator: 'Zed', format: 'Article', topics: ['T10001'], keywords: [], tier: 1, status: 'planned', progress: 0 }),
+    resource('delta', 'Delta', { creator: '', format: 'Course', topics: ['T10007'], keywords: [], tier: 3 }),
     resource('alpha', 'Alpha', { notes: 'A note with "quotes", and a comma.\nSecond paragraph.' }),
   ],
   practice: [
@@ -47,28 +66,35 @@ test('tier range filtering uses Roman numerals in the selector and chip', async 
 
 test('columns can be shown, hidden, reordered, reset, and kept separate for each collection', async ({ page }) => {
   await load(page);
+  await expect.poll(() => columnKeys(page)).toEqual(['title', 'format', 'fields', 'topics', 'tier', 'progress', 'practice']);
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   const picker = page.getByRole('group', { name: 'Table columns', exact: true });
   await expect(picker.getByRole('checkbox', { name: 'Resource', exact: true })).toBeDisabled();
+  await picker.getByRole('checkbox', { name: 'Domains', exact: true }).check();
+  await picker.getByRole('checkbox', { name: 'Subfields', exact: true }).check();
+  await picker.getByRole('checkbox', { name: 'Keywords', exact: true }).check();
   await picker.getByRole('checkbox', { name: 'Creator', exact: true }).check();
-  await picker.getByRole('checkbox', { name: 'Subjects', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Fields', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Domains', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Subfields', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Keywords', exact: true }).uncheck();
   await expect(picker).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Columns', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Sort by Creator', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sort by Subjects', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sort by Fields', exact: true })).toHaveCount(0);
   const menu = await options(page, 'Creator');
   await menu.getByRole('menuitem', { name: 'Move right', exact: true }).click();
-  await expect.poll(() => columnKeys(page)).toEqual(['title', 'format', 'creator', 'tier', 'progress', 'practice']);
+  await expect.poll(() => columnKeys(page)).toEqual(['title', 'format', 'creator', 'topics', 'tier', 'progress', 'practice']);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: /^Practice/ }).click();
   await expect(page.getByRole('button', { name: 'Sort by Subject', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sort by Creator', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Resources', exact: true }).click();
-  await expect.poll(() => columnKeys(page)).toEqual(['title', 'format', 'creator', 'tier', 'progress', 'practice']);
+  await expect.poll(() => columnKeys(page)).toEqual(['title', 'format', 'creator', 'topics', 'tier', 'progress', 'practice']);
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   await picker.getByRole('button', { name: 'Reset to default', exact: true }).click();
   await page.keyboard.press('Escape');
-  expect(await columnKeys(page)).toEqual(['title', 'format', 'subjects', 'tier', 'progress', 'practice']);
+  expect(await columnKeys(page)).toEqual(['title', 'format', 'fields', 'topics', 'tier', 'progress', 'practice']);
 });
 
 test('sorts cycle, combine by priority, reorder priorities, and restore original row order', async ({ page }) => {
@@ -144,37 +170,55 @@ test('column filters combine across fields and numeric filters respect validity 
   await expect(page.getByRole('group', { name: 'Column filters', exact: true })).toHaveCount(0);
 });
 
-test('resource subject lists display, search, filter by each subject, and export together', async ({ page }) => {
-  const library = structuredClone(fixture);
-  library.resources[0].subjects = ['Biology', 'Neuroscience'];
-  library.resources[1].subjects = ['Psychology', 'Neuroscience'];
-  await load(page, library);
-  await expect(grid(page).locator('tbody tr').first().getByRole('list', { name: 'Subjects', exact: true }).getByRole('listitem')).toHaveText(['Biology', 'Neuroscience']);
-  await page.getByRole('button', { name: 'Details for Gamma', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('list', { name: 'Subjects', exact: true }).getByRole('listitem')).toHaveText(['Biology', 'Neuroscience']);
+test('OpenAlex taxonomy columns display, filter by ID, ignore empty keywords, sync with quick filters, and export names', async ({ page }) => {
+  await load(page);
+  await expect(grid(page).locator('tbody tr').nth(0).getByRole('list', { name: 'Fields', exact: true }).getByRole('listitem')).toHaveText(['Neuroscience']);
+  await expect(grid(page).locator('tbody tr').nth(1).getByRole('list', { name: 'Fields', exact: true }).getByRole('listitem')).toHaveText(['Psychology', 'Neuroscience']);
+
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page.getByRole('group', { name: 'Table columns', exact: true }).getByRole('checkbox', { name: 'Keywords', exact: true }).check();
   await page.keyboard.press('Escape');
-  await page.getByRole('searchbox').fill('Neuroscience');
+
+  const keywordsMenu = await options(page, 'Keywords');
+  await expect(keywordsMenu.getByRole('checkbox', { name: /null/i })).toHaveCount(0);
+  await keywordsMenu.getByRole('checkbox', { name: 'Include neuroscience', exact: true }).check();
   expect(await rowNames(page)).toEqual(['Gamma', 'Epsilon']);
-  await page.getByRole('searchbox').fill('');
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await chooseOption(page, 'Filter by subjects', 'Neuroscience');
+  await chooseOption(page, 'Filter by field', 'Neuroscience');
   expect(await rowNames(page)).toEqual(['Gamma', 'Epsilon']);
-  const menu = await options(page, 'Subjects');
-  await expect(menu.getByRole('checkbox', { name: 'Include Biology, Neuroscience', exact: true })).toHaveCount(0);
-  await menu.getByRole('checkbox', { name: 'Include Psychology', exact: true }).check();
-  await expect(page.getByRole('combobox', { name: 'Filter by subjects', exact: true })).toHaveValue('All subjects');
-  expect(await rowNames(page)).toEqual(['Epsilon', 'Beta', 'Alpha']);
-  await menu.getByRole('checkbox', { name: 'Exclude Neuroscience', exact: true }).check();
-  expect(await rowNames(page)).toEqual(['Beta', 'Alpha']);
+
+  const fieldsMenu = await options(page, 'Fields');
+  await expect(fieldsMenu.getByRole('checkbox', { name: 'Include Psychology, Neuroscience', exact: true })).toHaveCount(0);
+  await fieldsMenu.getByRole('checkbox', { name: 'Include Psychology', exact: true }).check();
+  await expect(page.getByRole('combobox', { name: 'Filter by field', exact: true })).toHaveValue('All fields');
+  expect(await rowNames(page)).toEqual(['Epsilon']);
   await page.keyboard.press('Escape');
-  await chooseOption(page, 'Filter by subjects', 'Neuroscience');
-  await expect(page.getByRole('button', { name: 'Remove Subjects filter', exact: true })).toHaveCount(0);
+
+  await chooseOption(page, 'Filter by field', 'Neuroscience');
+  await expect(page.getByRole('button', { name: 'Remove Fields filter', exact: true })).toHaveCount(0);
   expect(await rowNames(page)).toEqual(['Gamma', 'Epsilon']);
+
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV', exact: true }).click()]);
   const csv = await readFile((await download.path())!, 'utf8');
-  expect(csv).toContain('"Subjects"');
-  expect(csv).toContain('"Biology, Neuroscience"');
+  expect(csv).toContain('"Fields","Topics","Keywords"');
   expect(csv).toContain('"Psychology, Neuroscience"');
+  expect(csv).toContain('"Psychotherapy Techniques, Neural and Behavioral Studies"');
+  expect(csv).toContain('"psychotherapy, neuroscience"');
+});
+
+test('resource marks use one tone for each OpenAlex domain', async ({ page }) => {
+  await load(page);
+  const tone = (title: string) => grid(page)
+    .locator('tbody tr', { has: page.getByRole('button', { name: `Details for ${title}`, exact: true }) })
+    .locator('.resource-mark')
+    .getAttribute('class');
+
+  expect(await tone('Gamma')).toContain('green');   // Domain 1: Life Sciences
+  expect(await tone('Epsilon')).toContain('blue');  // Domain 2: Social Sciences
+  expect(await tone('Beta')).toContain('purple');   // Domain 3: Physical Sciences
+  expect(await tone('Delta')).toContain('sand');    // Domain 4: Health Sciences
 });
 
 test('numeric condition dropdowns work inside column menus and Escape dismisses one layer at a time', async ({ page }) => {
@@ -273,7 +317,7 @@ test('dragging headers moves a column and Escape cancels a later drag', async ({
   const from = (await format.boundingBox())!, target = (await tier.boundingBox())!;
   await page.mouse.move(from.x + 24, from.y + from.height / 2); await page.mouse.down();
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 14 }); await page.mouse.up();
-  await expect.poll(() => columnKeys(page)).toEqual(['title', 'subjects', 'tier', 'format', 'progress', 'practice']);
+  await expect.poll(() => columnKeys(page)).toEqual(['title', 'fields', 'topics', 'tier', 'format', 'progress', 'practice']);
   await expect(page.locator('.column-drag-layer')).toHaveCount(0);
   const moved = (await format.boundingBox())!;
   await page.mouse.move(moved.x + 24, moved.y + moved.height / 2); await page.mouse.down();
@@ -281,7 +325,7 @@ test('dragging headers moves a column and Escape cancels a later drag', async ({
   await expect(page.locator('.column-drag-layer')).toHaveCount(1);
   await page.keyboard.press('Escape'); await page.mouse.up();
   await expect(page.locator('.column-drag-layer')).toHaveCount(0);
-  expect(await columnKeys(page)).toEqual(['title', 'subjects', 'tier', 'format', 'progress', 'practice']);
+  expect(await columnKeys(page)).toEqual(['title', 'fields', 'topics', 'tier', 'format', 'progress', 'practice']);
 });
 
 test('keyboard row selection survives sorting and details restore focus to the same resource', async ({ page }) => {
@@ -314,7 +358,7 @@ test('column preferences and filters reset on reload without browser storage', a
   await expect(grid(page).locator('tbody tr')).toHaveCount(3);
   await page.reload();
   await expect(grid(page).locator('tbody tr')).toHaveCount(5);
-  expect(await columnKeys(page)).toEqual(['title', 'format', 'subjects', 'tier', 'progress', 'practice']);
+  expect(await columnKeys(page)).toEqual(['title', 'format', 'fields', 'topics', 'tier', 'progress', 'practice']);
   expect(errors).toEqual([]);
 });
 
@@ -325,7 +369,8 @@ test('CSV exports matching rows and visible column order with correct quoting', 
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   const picker = page.getByRole('group', { name: 'Table columns', exact: true });
   await picker.getByRole('checkbox', { name: 'Notes', exact: true }).check();
-  await picker.getByRole('checkbox', { name: 'Subjects', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Fields', exact: true }).uncheck();
+  await picker.getByRole('checkbox', { name: 'Topics', exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await (await options(page, 'Format')).getByRole('menuitem', { name: 'Move left', exact: true }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV', exact: true }).click()]);
@@ -373,7 +418,7 @@ test('quick filters collapse while keeping active fields reachable and reset res
   await filters.click();
   await expect(page.getByRole('group', { name: 'Active resources filters', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Filter by format', exact: true })).toHaveValue('Book');
-  await expect(page.getByRole('combobox', { name: 'Filter by subjects', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Filter by field', exact: true })).toHaveCount(0);
   await chooseOption(page, 'Filter by format', 'All formats');
   await expect(filters).toBeFocused();
   await expect(grid(page).locator('tbody tr')).toHaveCount(5);

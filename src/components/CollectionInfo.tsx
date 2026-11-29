@@ -10,7 +10,7 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
         <div className="guide-overview">
           <section>
             <h3><Library aria-hidden="true" />Browsing</h3>
-            <p>Find resources by status, subject, format, or tier. A subject filter matches any subject listed on a resource.</p>
+            <p>Find resources by status, OpenAlex taxonomy (domain, field, subfield, topic, or keyword), format, or tier. Selecting a domain, field, or subfield narrows deeper levels; keywords browse independently across the catalog.</p>
             <p>Open a title for its description, notes, related practice, and a link to the original material.</p>
           </section>
           <section>
@@ -42,14 +42,14 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
       </>}
       {isResources && <section className="unlock-guide">
         <h3>Tier prerequisites</h3>
-        <p>Count each completed resource once in its primary discipline. Each tier carries forward all earlier requirements.</p>
+        <p>Count each completed resource once in its primary OpenAlex field. Each tier carries forward all earlier requirements.</p>
         <table><thead><tr><th>To start</th><th>Completions</th><th>Coverage</th></tr></thead>
           <tbody>{resourceTiers.map(tier => <tr key={tier.value}>
             <th scope="row">Tier {tier.numeral}</th>
             <td>{completionTargets.slice(0, tier.value - 1).map((n, i) => `${n} Tier ${resourceTiers[i].numeral}`).join(' + ') || 'None'}</td>
             <td>{[
               'Open immediately.',
-              'Include a Tier I overview of the discipline.',
+              'Include a Tier I overview of the field.',
               'Cover two foundational areas with the Tier II resources.',
               'Cover four distinct foundational areas across Tiers II and III.',
               'All four Tier IV resources must cover the specific specialty of this Tier V resource.',

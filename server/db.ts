@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { validateLibrary } from '../src/model.ts';
-import type { Library, Practice, Resource } from '../src/model.ts';
+import type { DerivedTaxonomy, Library, Practice, Resource, Taxonomy } from '../src/model.ts';
 
 export const defaultLibraryFile = 'data/library.json';
 
@@ -20,19 +20,60 @@ export function openAcademyDatabase(filename = academyDatabasePath()): DatabaseS
 }
 
 export function createSchema(db: DatabaseSync): void {
+  const hasLegacySubjects = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resource_subjects'").get(),
+  );
+  if (hasLegacySubjects) {
+    db.exec(`
+      DROP TABLE IF EXISTS practice;
+      DROP TABLE IF EXISTS resource_areas;
+      DROP TABLE IF EXISTS resource_subjects;
+      DROP TABLE IF EXISTS resources;
+      DROP TABLE IF EXISTS discipline_areas;
+      DROP TABLE IF EXISTS disciplines;
+    `);
+  }
+
   db.exec(`
+    CREATE TABLE IF NOT EXISTS openalex_domains (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS openalex_fields (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      domain_id TEXT NOT NULL REFERENCES openalex_domains(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS openalex_subfields (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      field_id TEXT NOT NULL REFERENCES openalex_fields(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS openalex_topics (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      subfield_id TEXT NOT NULL REFERENCES openalex_subfields(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS openalex_keywords (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS disciplines (
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE,
+      field_id TEXT PRIMARY KEY REFERENCES openalex_fields(id),
       position INTEGER NOT NULL UNIQUE
     );
 
     CREATE TABLE IF NOT EXISTS discipline_areas (
-      discipline_id INTEGER NOT NULL REFERENCES disciplines(id) ON DELETE CASCADE,
+      field_id TEXT NOT NULL REFERENCES disciplines(field_id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       position INTEGER NOT NULL,
-      PRIMARY KEY (discipline_id, name),
-      UNIQUE (discipline_id, position)
+      PRIMARY KEY (field_id, name),
+      UNIQUE (field_id, position)
     );
 
     CREATE TABLE IF NOT EXISTS resources (
@@ -60,11 +101,19 @@ export function createSchema(db: DatabaseSync): void {
       position INTEGER NOT NULL UNIQUE
     );
 
-    CREATE TABLE IF NOT EXISTS resource_subjects (
+    CREATE TABLE IF NOT EXISTS resource_topics (
       resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
-      subject TEXT NOT NULL,
+      topic_id TEXT NOT NULL REFERENCES openalex_topics(id),
       position INTEGER NOT NULL,
-      PRIMARY KEY (resource_id, subject),
+      PRIMARY KEY (resource_id, topic_id),
+      UNIQUE (resource_id, position)
+    );
+
+    CREATE TABLE IF NOT EXISTS resource_keywords (
+      resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+      keyword_id TEXT NOT NULL REFERENCES openalex_keywords(id),
+      position INTEGER NOT NULL,
+      PRIMARY KEY (resource_id, keyword_id),
       UNIQUE (resource_id, position)
     );
 
@@ -99,16 +148,43 @@ export function loadLibraryFile(dataFile = defaultLibraryFile): Library {
 function writeLibrary(db: DatabaseSync, library: Library): void {
   db.exec('DELETE FROM practice');
   db.exec('DELETE FROM resource_areas');
-  db.exec('DELETE FROM resource_subjects');
+  db.exec('DELETE FROM resource_keywords');
+  db.exec('DELETE FROM resource_topics');
   db.exec('DELETE FROM resources');
   db.exec('DELETE FROM discipline_areas');
   db.exec('DELETE FROM disciplines');
+  db.exec('DELETE FROM openalex_topics');
+  db.exec('DELETE FROM openalex_subfields');
+  db.exec('DELETE FROM openalex_fields');
+  db.exec('DELETE FROM openalex_domains');
+  db.exec('DELETE FROM openalex_keywords');
 
-  const insertDiscipline = db.prepare('INSERT INTO disciplines (name, position) VALUES (?, ?)');
-  const insertArea = db.prepare('INSERT INTO discipline_areas (discipline_id, name, position) VALUES (?, ?, ?)');
-  Object.entries(library.disciplines).forEach(([name, areas], position) => {
-    const disciplineId = Number(insertDiscipline.run(name, position).lastInsertRowid);
-    areas.forEach((area, areaPosition) => insertArea.run(disciplineId, area, areaPosition));
+  const insertDomain = db.prepare('INSERT INTO openalex_domains (id, name) VALUES (?, ?)');
+  for (const [id, entry] of Object.entries(library.taxonomy.domains)) {
+    insertDomain.run(id, entry.name);
+  }
+  const insertField = db.prepare('INSERT INTO openalex_fields (id, name, domain_id) VALUES (?, ?, ?)');
+  for (const [id, entry] of Object.entries(library.taxonomy.fields)) {
+    insertField.run(id, entry.name, entry.domainId);
+  }
+  const insertSubfield = db.prepare('INSERT INTO openalex_subfields (id, name, field_id) VALUES (?, ?, ?)');
+  for (const [id, entry] of Object.entries(library.taxonomy.subfields)) {
+    insertSubfield.run(id, entry.name, entry.fieldId);
+  }
+  const insertTopic = db.prepare('INSERT INTO openalex_topics (id, name, subfield_id) VALUES (?, ?, ?)');
+  for (const [id, entry] of Object.entries(library.taxonomy.topics)) {
+    insertTopic.run(id, entry.name, entry.subfieldId);
+  }
+  const insertKeyword = db.prepare('INSERT INTO openalex_keywords (id, name) VALUES (?, ?)');
+  for (const [id, entry] of Object.entries(library.taxonomy.keywords)) {
+    insertKeyword.run(id, entry.name);
+  }
+
+  const insertDiscipline = db.prepare('INSERT INTO disciplines (field_id, position) VALUES (?, ?)');
+  const insertArea = db.prepare('INSERT INTO discipline_areas (field_id, name, position) VALUES (?, ?, ?)');
+  Object.entries(library.disciplines).forEach(([fieldId, areas], position) => {
+    insertDiscipline.run(fieldId, position);
+    areas.forEach((area, areaPosition) => insertArea.run(fieldId, area, areaPosition));
   });
 
   const insertResource = db.prepare(`
@@ -119,7 +195,8 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
       status, progress, created_at, updated_at, position
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  const insertSubject = db.prepare('INSERT INTO resource_subjects (resource_id, subject, position) VALUES (?, ?, ?)');
+  const insertTopicLink = db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)');
+  const insertKeywordLink = db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)');
   const insertResourceArea = db.prepare('INSERT INTO resource_areas (resource_id, area, position) VALUES (?, ?, ?)');
   library.resources.forEach((resource, position) => {
     const publication = resource.publication;
@@ -147,7 +224,8 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
       resource.updatedAt,
       position,
     );
-    resource.subjects.forEach((subject, subjectPosition) => insertSubject.run(resource.id, subject, subjectPosition));
+    resource.topics.forEach((topicId, topicPosition) => insertTopicLink.run(resource.id, topicId, topicPosition));
+    resource.keywords.forEach((keywordId, keywordPosition) => insertKeywordLink.run(resource.id, keywordId, keywordPosition));
     (resource.areas ?? []).forEach((area, areaPosition) => insertResourceArea.run(resource.id, area, areaPosition));
   });
 
@@ -171,15 +249,93 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
   ));
 }
 
+export function readTaxonomy(db: DatabaseSync): Taxonomy {
+  const domains = Object.fromEntries(
+    (db.prepare('SELECT id, name FROM openalex_domains ORDER BY id').all() as unknown as { id: string; name: string }[])
+      .map(row => [row.id, { name: row.name }]),
+  );
+  const fields = Object.fromEntries(
+    (db.prepare('SELECT id, name, domain_id FROM openalex_fields ORDER BY id').all() as unknown as { id: string; name: string; domain_id: string }[])
+      .map(row => [row.id, { name: row.name, domainId: row.domain_id }]),
+  );
+  const subfields = Object.fromEntries(
+    (db.prepare('SELECT id, name, field_id FROM openalex_subfields ORDER BY id').all() as unknown as { id: string; name: string; field_id: string }[])
+      .map(row => [row.id, { name: row.name, fieldId: row.field_id }]),
+  );
+  const topics = Object.fromEntries(
+    (db.prepare('SELECT id, name, subfield_id FROM openalex_topics ORDER BY id').all() as unknown as { id: string; name: string; subfield_id: string }[])
+      .map(row => [row.id, { name: row.name, subfieldId: row.subfield_id }]),
+  );
+  const keywords = Object.fromEntries(
+    (db.prepare('SELECT id, name FROM openalex_keywords ORDER BY id').all() as unknown as { id: string; name: string }[])
+      .map(row => [row.id, { name: row.name }]),
+  );
+  return { domains, fields, subfields, topics, keywords };
+}
+
+export function readDerivedResourceTaxonomy(db: DatabaseSync, resourceId: string): DerivedTaxonomy {
+  const subfields = (db.prepare(`
+    SELECT s.id
+    FROM resource_topics rt
+    JOIN openalex_topics t ON t.id = rt.topic_id
+    JOIN openalex_subfields s ON s.id = t.subfield_id
+    WHERE rt.resource_id = ?
+    GROUP BY s.id
+    ORDER BY MIN(rt.position)
+  `).all(resourceId) as unknown as { id: string }[]).map(row => row.id);
+
+  const fields = (db.prepare(`
+    SELECT f.id
+    FROM resource_topics rt
+    JOIN openalex_topics t ON t.id = rt.topic_id
+    JOIN openalex_subfields s ON s.id = t.subfield_id
+    JOIN openalex_fields f ON f.id = s.field_id
+    WHERE rt.resource_id = ?
+    GROUP BY f.id
+    ORDER BY MIN(rt.position)
+  `).all(resourceId) as unknown as { id: string }[]).map(row => row.id);
+
+  const domains = (db.prepare(`
+    SELECT d.id
+    FROM resource_topics rt
+    JOIN openalex_topics t ON t.id = rt.topic_id
+    JOIN openalex_subfields s ON s.id = t.subfield_id
+    JOIN openalex_fields f ON f.id = s.field_id
+    JOIN openalex_domains d ON d.id = f.domain_id
+    WHERE rt.resource_id = ?
+    GROUP BY d.id
+    ORDER BY MIN(rt.position)
+  `).all(resourceId) as unknown as { id: string }[]).map(row => row.id);
+
+  return { domains, fields, subfields };
+}
+
 export function readLibrary(db: DatabaseSync): Library {
+  const taxonomy = readTaxonomy(db);
   const disciplines: Record<string, string[]> = {};
-  const areaStatement = db.prepare('SELECT name FROM discipline_areas WHERE discipline_id = ? ORDER BY position');
-  const disciplineRows = db.prepare('SELECT id, name FROM disciplines ORDER BY position').all() as unknown as { id: number; name: string }[];
+  const areaStatement = db.prepare('SELECT name FROM discipline_areas WHERE field_id = ? ORDER BY position');
+  const disciplineRows = db.prepare('SELECT field_id FROM disciplines ORDER BY position').all() as unknown as { field_id: string }[];
   for (const discipline of disciplineRows) {
-    disciplines[discipline.name] = (areaStatement.all(discipline.id) as unknown as { name: string }[]).map(area => area.name);
+    disciplines[discipline.field_id] = (areaStatement.all(discipline.field_id) as unknown as { name: string }[]).map(area => area.name);
   }
 
-  const subjectsStatement = db.prepare('SELECT subject FROM resource_subjects WHERE resource_id = ? ORDER BY position');
+  const topicsStatement = db.prepare(`
+    SELECT rt.topic_id
+    FROM resource_topics rt
+    JOIN openalex_topics t ON t.id = rt.topic_id
+    JOIN openalex_subfields s ON s.id = t.subfield_id
+    JOIN openalex_fields f ON f.id = s.field_id
+    JOIN openalex_domains d ON d.id = f.domain_id
+    WHERE rt.resource_id = ?
+    ORDER BY rt.position
+  `);
+  const keywordsStatement = db.prepare(`
+    SELECT rk.keyword_id
+    FROM resource_keywords rk
+    JOIN openalex_keywords k ON k.id = rk.keyword_id
+    WHERE rk.resource_id = ?
+    ORDER BY rk.position
+  `);
   const areasStatement = db.prepare('SELECT area FROM resource_areas WHERE resource_id = ? ORDER BY position');
   const resourceRows = db.prepare(`
     SELECT id, title, creator, format, tier, overview, specialty, url, description, notes,
@@ -205,7 +361,8 @@ export function readLibrary(db: DatabaseSync): Library {
       creator: row.creator,
       format: row.format as Resource['format'],
       tier: row.tier as Resource['tier'],
-      subjects: (subjectsStatement.all(row.id) as unknown as { subject: string }[]).map(subject => subject.subject),
+      topics: (topicsStatement.all(row.id) as unknown as { topic_id: string }[]).map(topic => topic.topic_id),
+      keywords: (keywordsStatement.all(row.id) as unknown as { keyword_id: string }[]).map(keyword => keyword.keyword_id),
       ...(row.overview === null ? {} : { overview: row.overview === 1 }),
       ...(areas.length === 0 ? {} : { areas }),
       ...(row.specialty === null ? {} : { specialty: row.specialty }),
@@ -237,7 +394,7 @@ export function readLibrary(db: DatabaseSync): Library {
     updatedAt: row.updated_at,
   }));
 
-  return validateLibrary({ version: 1, disciplines, resources, practice });
+  return validateLibrary({ version: 1, taxonomy, disciplines, resources, practice });
 }
 
 function replaceLibrary(db: DatabaseSync, library: Library): void {

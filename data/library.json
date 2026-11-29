@@ -1,15 +1,241 @@
 {
   "version": 1,
+  "taxonomy": {
+    "domains": {
+      "1": {
+        "name": "Life Sciences"
+      },
+      "2": {
+        "name": "Social Sciences"
+      },
+      "3": {
+        "name": "Physical Sciences"
+      },
+      "4": {
+        "name": "Health Sciences"
+      }
+    },
+    "fields": {
+      "11": {
+        "name": "Agricultural and Biological Sciences",
+        "domainId": "1"
+      },
+      "26": {
+        "name": "Mathematics",
+        "domainId": "3"
+      },
+      "27": {
+        "name": "Medicine",
+        "domainId": "4"
+      },
+      "28": {
+        "name": "Neuroscience",
+        "domainId": "1"
+      },
+      "32": {
+        "name": "Psychology",
+        "domainId": "2"
+      }
+    },
+    "subfields": {
+      "1105": {
+        "name": "Ecology, Evolution, Behavior and Systematics",
+        "fieldId": "11"
+      },
+      "2613": {
+        "name": "Statistics and Probability",
+        "fieldId": "26"
+      },
+      "2713": {
+        "name": "Epidemiology",
+        "fieldId": "27"
+      },
+      "2737": {
+        "name": "Physiology (medical)",
+        "fieldId": "27"
+      },
+      "2802": {
+        "name": "Behavioral Neuroscience",
+        "fieldId": "28"
+      },
+      "2804": {
+        "name": "Cellular and Molecular Neuroscience",
+        "fieldId": "28"
+      },
+      "2805": {
+        "name": "Cognitive Neuroscience",
+        "fieldId": "28"
+      },
+      "3203": {
+        "name": "Clinical Psychology",
+        "fieldId": "32"
+      },
+      "3205": {
+        "name": "Experimental and Cognitive Psychology",
+        "fieldId": "32"
+      },
+      "3207": {
+        "name": "Social Psychology",
+        "fieldId": "32"
+      }
+    },
+    "topics": {
+      "T10043": {
+        "name": "Substance Abuse Treatment and Outcomes",
+        "subfieldId": "2713"
+      },
+      "T10056": {
+        "name": "Neurotransmitter Receptor Influence on Behavior",
+        "subfieldId": "2804"
+      },
+      "T10136": {
+        "name": "Statistical Methods and Inference",
+        "subfieldId": "2613"
+      },
+      "T10174": {
+        "name": "Animal Behavior and Reproduction",
+        "subfieldId": "1105"
+      },
+      "T10214": {
+        "name": "Psychotherapy Techniques and Applications",
+        "subfieldId": "3203"
+      },
+      "T10316": {
+        "name": "Sleep and related disorders",
+        "subfieldId": "3205"
+      },
+      "T10529": {
+        "name": "Stress Responses and Cortisol",
+        "subfieldId": "2802"
+      },
+      "T10853": {
+        "name": "Anxiety, Depression, Psychometrics, Treatment, Cognitive Processes",
+        "subfieldId": "3205"
+      },
+      "T10985": {
+        "name": "Sleep and Wakefulness Research",
+        "subfieldId": "2805"
+      },
+      "T11209": {
+        "name": "Cardiovascular and exercise physiology",
+        "subfieldId": "2737"
+      },
+      "T11295": {
+        "name": "Counseling Practices and Supervision",
+        "subfieldId": "3203"
+      },
+      "T11585": {
+        "name": "Exercise and Physiological Responses",
+        "subfieldId": "2737"
+      },
+      "T12313": {
+        "name": "Emotions and Moral Behavior",
+        "subfieldId": "3207"
+      }
+    },
+    "keywords": {
+      "aggression": {
+        "name": "aggression"
+      },
+      "anger": {
+        "name": "anger"
+      },
+      "anger-management": {
+        "name": "anger management"
+      },
+      "behavior-change": {
+        "name": "behavior change"
+      },
+      "cardiorespiratory-fitness": {
+        "name": "cardiorespiratory fitness"
+      },
+      "circadian-rhythm": {
+        "name": "circadian rhythm"
+      },
+      "clinical-psychology": {
+        "name": "clinical psychology"
+      },
+      "cognitive-behavioral-therapy": {
+        "name": "cognitive behavioral therapy"
+      },
+      "counseling": {
+        "name": "counseling"
+      },
+      "depression": {
+        "name": "depression"
+      },
+      "emotion-regulation": {
+        "name": "emotion regulation"
+      },
+      "endurance-training": {
+        "name": "endurance training"
+      },
+      "evolutionary-psychology": {
+        "name": "evolutionary psychology"
+      },
+      "exercise-physiology": {
+        "name": "exercise physiology"
+      },
+      "mood-disorders": {
+        "name": "mood disorders"
+      },
+      "motivational-interviewing": {
+        "name": "motivational interviewing"
+      },
+      "neuroendocrinology": {
+        "name": "neuroendocrinology"
+      },
+      "psychotherapy": {
+        "name": "psychotherapy"
+      },
+      "psychotherapy-outcome": {
+        "name": "psychotherapy outcome"
+      },
+      "reproducibility": {
+        "name": "reproducibility"
+      },
+      "rumination": {
+        "name": "rumination"
+      },
+      "scientific-integrity": {
+        "name": "scientific integrity"
+      },
+      "sleep-deprivation": {
+        "name": "sleep deprivation"
+      },
+      "sleep-duration": {
+        "name": "sleep duration"
+      },
+      "sleep-quality": {
+        "name": "sleep quality"
+      },
+      "sports-medicine": {
+        "name": "sports medicine"
+      },
+      "statistical-inference": {
+        "name": "statistical inference"
+      },
+      "stress-hormones": {
+        "name": "stress hormones"
+      }
+    }
+  },
   "disciplines": {
-    "Biology": [
-      "Cell biology",
-      "Genetics",
-      "Evolution",
-      "Physiology",
-      "Neuroscience",
-      "Ecology"
+    "28": [
+      "Behavioral neuroscience",
+      "Cellular and molecular neuroscience",
+      "Neuroendocrinology",
+      "Evolutionary neurobiology",
+      "Cognitive neuroscience"
     ],
-    "Psychology": [
+    "27": [
+      "Human physiology",
+      "Exercise physiology",
+      "Cardiovascular physiology",
+      "Pathophysiology",
+      "Clinical medicine"
+    ],
+    "32": [
       "Biological psychology",
       "Cognition",
       "Developmental psychology",
@@ -26,8 +252,15 @@
       "creator": "Robert Sapolsky",
       "format": "YouTube playlist",
       "tier": 2,
-      "subjects": [
-        "Biology"
+      "topics": [
+        "T10529",
+        "T10174",
+        "T10056"
+      ],
+      "keywords": [
+        "stress-hormones",
+        "neuroendocrinology",
+        "evolutionary-psychology"
       ],
       "url": "https://www.youtube.com/playlist?list=PLzxlKUNNLxmEvjCSUAurMReJBZxaLdD1_",
       "description": "",
@@ -37,9 +270,9 @@
       "createdAt": "2026-10-26T22:54:29.124Z",
       "updatedAt": "2026-11-24T05:11:57+00:00",
       "areas": [
-        "Genetics",
-        "Evolution",
-        "Neuroscience"
+        "Behavioral neuroscience",
+        "Neuroendocrinology",
+        "Evolutionary neurobiology"
       ]
     },
     {
@@ -48,8 +281,14 @@
       "creator": "David D. Burns",
       "format": "Book",
       "tier": 1,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T10853"
+      ],
+      "keywords": [
+        "cognitive-behavioral-therapy",
+        "depression",
+        "mood-disorders",
+        "rumination"
       ],
       "url": "https://feelinggood.com/books/",
       "description": "",
@@ -74,8 +313,14 @@
       "creator": "Ryan Martin",
       "format": "Book",
       "tier": 1,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T12313"
+      ],
+      "keywords": [
+        "anger",
+        "anger-management",
+        "emotion-regulation",
+        "aggression"
       ],
       "url": "https://redwheelweiser.com/book/why-we-get-mad-9781786784452/",
       "description": "",
@@ -99,8 +344,15 @@
       "creator": "Alexey Guzey",
       "format": "Article",
       "tier": 1,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T10316",
+        "T10985"
+      ],
+      "keywords": [
+        "sleep-deprivation",
+        "sleep-duration",
+        "sleep-quality",
+        "circadian-rhythm"
       ],
       "url": "https://guzey.com/books/why-we-sleep/",
       "description": "",
@@ -121,8 +373,15 @@
       "creator": "Andrew Gelman",
       "format": "Article",
       "tier": 1,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T10316",
+        "T10136"
+      ],
+      "keywords": [
+        "sleep-deprivation",
+        "statistical-inference",
+        "reproducibility",
+        "scientific-integrity"
       ],
       "url": "https://statmodeling.stat.columbia.edu/2022/02/12/alexey-guzey-on-sleep-put-this-guy-on-rogan-and-give-him-a-ted-talk/",
       "description": "",
@@ -143,8 +402,13 @@
       "creator": "Bruce E. Wampold and Zac E. Imel",
       "format": "Book",
       "tier": 3,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T10214"
+      ],
+      "keywords": [
+        "psychotherapy",
+        "psychotherapy-outcome",
+        "clinical-psychology"
       ],
       "url": "https://www.routledge.com/The-Great-Psychotherapy-Debate-The-Evidence-for-What-Makes-Psychotherapy/Wampold-Imel/p/book/9780805857092",
       "description": "",
@@ -173,8 +437,14 @@
       "creator": "William R. Miller and Stephen Rollnick",
       "format": "Book",
       "tier": 2,
-      "subjects": [
-        "Psychology"
+      "topics": [
+        "T11295",
+        "T10043"
+      ],
+      "keywords": [
+        "motivational-interviewing",
+        "behavior-change",
+        "counseling"
       ],
       "url": "https://www.guilford.com/books/Motivational-Interviewing/Miller-Rollnick/9781462552795",
       "description": "",
@@ -203,8 +473,15 @@
       "creator": "W. Larry Kenney, Jack H. Wilmore, and David L. Costill",
       "format": "Textbook",
       "tier": 3,
-      "subjects": [
-        "Biology"
+      "topics": [
+        "T11209",
+        "T11585"
+      ],
+      "keywords": [
+        "exercise-physiology",
+        "sports-medicine",
+        "cardiorespiratory-fitness",
+        "endurance-training"
       ],
       "url": "https://www.vitalsource.com/products/physiology-of-sport-and-exercise-8th-edition-w-larry-kenney-v9781718217485",
       "description": "",
@@ -221,7 +498,9 @@
       "createdAt": "2026-11-24T04:31:20+00:00",
       "updatedAt": "2026-11-24T05:11:57+00:00",
       "areas": [
-        "Physiology"
+        "Human physiology",
+        "Exercise physiology",
+        "Cardiovascular physiology"
       ]
     }
   ],

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { ArrowUpRight, NotebookPen } from 'lucide-react';
-import type { Library, Practice, Resource } from './model';
-import { practiceFormats, resourceFormats, resourceTiers, safeUrl, sourceHost, wordCount } from './model';
-import type { TableColumn, TableModel } from './table';
-import { ResourceMark, Status, Subjects } from './components/ui';
+import type { DerivedTaxonomy, Library, Practice, Resource } from './model';
+import { deriveResourceTaxonomy, practiceFormats, resourceFormats, resourceTiers, safeUrl, sourceHost, wordCount } from './model';
+import type { FilterChoice, TableColumn, TableModel } from './table';
+import { ResourceMark, Status, TagList } from './components/ui';
 
 export type LearningItem = Resource | Practice;
 export type CollectionPage = 'resources' | 'practice';
@@ -18,7 +18,11 @@ export const resourceColumns: TableColumn[] = [
   { key: 'title', title: 'Resource', required: true, width: 340, minWidth: 220 },
   { key: 'creator', title: 'Creator', wrap: true, width: 200 },
   { key: 'format', title: 'Format', choices: resourceFormats.map(value => ({ value, label: value })), width: 130 },
-  { key: 'subjects', title: 'Subjects', choices: 'values', wrap: true, width: 180 },
+  { key: 'domains', title: 'Domains', choices: [], wrap: true, width: 170 },
+  { key: 'fields', title: 'Fields', choices: [], wrap: true, width: 210 },
+  { key: 'subfields', title: 'Subfields', choices: [], wrap: true, width: 220 },
+  { key: 'topics', title: 'Topics', choices: [], wrap: true, width: 250 },
+  { key: 'keywords', title: 'Keywords', choices: [], wrap: true, width: 220 },
   { key: 'tier', title: 'Tier', choices: resourceTiers.map(tier => ({ value: String(tier.value), label: tier.numeral })), number: { min: 1, max: 5 }, width: 110 },
   { key: 'progress', title: 'Progress', number: { min: 0, max: 100 }, minWidth: 156, width: 180 },
   { key: 'status', title: 'Status', choices: ['prerequisites', 'planned', 'learning', 'completed'].map(value => ({ value, label: statusLabels[value] })), width: 150 },
@@ -37,11 +41,32 @@ export const practiceColumns: TableColumn[] = [
   { key: 'content', title: 'Writing', wrap: true, width: 300 },
   ...dates, website,
 ];
-export const defaultResourceColumns = ['title', 'format', 'subjects', 'tier', 'progress', 'practice'];
+export const defaultResourceColumns = ['title', 'format', 'fields', 'topics', 'tier', 'progress', 'practice'];
 export const defaultPracticeColumns = ['title', 'format', 'subject', 'status', 'resource', 'updatedAt'];
+
+function sortedChoices(ids: Iterable<string>, lookup: Record<string, { name: string }>): FilterChoice[] {
+  return [...new Set(ids)]
+    .map(id => ({ value: id, label: lookup[id].name }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+}
+
+export function resourceColumnDefinitions(library: Library): TableColumn[] {
+  const derivedByResource = library.resources.map(resource => deriveResourceTaxonomy(resource, library.taxonomy));
+  const choicesByKey: Record<string, FilterChoice[]> = {
+    domains: sortedChoices(derivedByResource.flatMap(d => d.domains), library.taxonomy.domains),
+    fields: sortedChoices(derivedByResource.flatMap(d => d.fields), library.taxonomy.fields),
+    subfields: sortedChoices(derivedByResource.flatMap(d => d.subfields), library.taxonomy.subfields),
+    topics: sortedChoices(library.resources.flatMap(resource => resource.topics), library.taxonomy.topics),
+    keywords: sortedChoices(library.resources.flatMap(resource => resource.keywords), library.taxonomy.keywords),
+  };
+  return resourceColumns.map(column => column.key in choicesByKey ? { ...column, choices: choicesByKey[column.key] } : column);
+}
 
 export function collectionModel(library: Library): TableModel<LearningItem> {
   const resources = new Map(library.resources.map(resource => [resource.id, resource]));
+  const derivedById = new Map<string, DerivedTaxonomy>(
+    library.resources.map(resource => [resource.id, deriveResourceTaxonomy(resource, library.taxonomy)]),
+  );
   const counts = new Map<string, number>();
   for (const item of library.practice) if (item.resourceId) counts.set(item.resourceId, (counts.get(item.resourceId) ?? 0) + 1);
   return {
@@ -50,7 +75,11 @@ export function collectionModel(library: Library): TableModel<LearningItem> {
         case 'title': return item.title;
         case 'creator': return 'creator' in item ? item.creator || null : null;
         case 'format': return item.format;
-        case 'subjects': return 'subjects' in item ? item.subjects : null;
+        case 'domains': return 'topics' in item ? derivedById.get(item.id)!.domains.map(id => library.taxonomy.domains[id].name) : null;
+        case 'fields': return 'topics' in item ? derivedById.get(item.id)!.fields.map(id => library.taxonomy.fields[id].name) : null;
+        case 'subfields': return 'topics' in item ? derivedById.get(item.id)!.subfields.map(id => library.taxonomy.subfields[id].name) : null;
+        case 'topics': return 'topics' in item ? item.topics.map(id => library.taxonomy.topics[id].name) : null;
+        case 'keywords': return 'topics' in item ? (item.keywords.length ? item.keywords.map(id => library.taxonomy.keywords[id].name) : null) : null;
         case 'subject': return 'subject' in item ? item.subject : null;
         case 'tier': return 'tier' in item ? item.tier : null;
         case 'progress': return 'progress' in item ? item.progress : null;
@@ -77,7 +106,19 @@ export function collectionModel(library: Library): TableModel<LearningItem> {
       }
       return undefined;
     },
-    matchesChoice: (item, key, choice) => key === 'resource' && 'resourceId' in item ? (item.resourceId ?? 'independent') === choice : undefined,
+    matchesChoice: (item, key, choice) => {
+      if (key === 'resource' && 'resourceId' in item) return (item.resourceId ?? 'independent') === choice;
+      if (!('topics' in item)) return undefined;
+      const derived = derivedById.get(item.id)!;
+      switch (key) {
+        case 'domains': return derived.domains.includes(choice);
+        case 'fields': return derived.fields.includes(choice);
+        case 'subfields': return derived.subfields.includes(choice);
+        case 'topics': return item.topics.includes(choice);
+        case 'keywords': return item.keywords.includes(choice);
+        default: return undefined;
+      }
+    },
   };
 }
 
@@ -85,6 +126,7 @@ export function renderCollectionCell(
   item: LearningItem,
   column: TableColumn,
   model: TableModel<LearningItem>,
+  library: Library,
   onPractice: (resourceId: string) => void,
   onResource: (id: string) => void,
 ): ReactNode {
@@ -96,13 +138,21 @@ export function renderCollectionCell(
         const emptyByline = item.url ? 'Linked work' : 'Draft';
         byline = words ? `${words.toLocaleString()} words` : emptyByline;
       }
+      const primaryDomainId = 'topics' in item ? deriveResourceTaxonomy(item, library.taxonomy).domains[0] : undefined;
       return <>
-        <ResourceMark format={item.format} subjects={'subjects' in item ? item.subjects : [item.subject]} />
+        <ResourceMark format={item.format} domainId={primaryDomainId} />
         <span className="item-identity"><span>{item.title}</span>{byline && <small>{byline}</small>}</span>
       </>;
     }
     case 'format': return <span className="format-label">{item.format}</span>;
-    case 'subjects': return 'subjects' in item ? <Subjects values={item.subjects} /> : null;
+    case 'domains':
+    case 'fields':
+    case 'subfields':
+    case 'topics':
+    case 'keywords': {
+      const value = model.value(item, column.key);
+      return Array.isArray(value) && value.length ? <TagList label={column.title} values={value} /> : <span className="muted">—</span>;
+    }
     case 'tier': return 'tier' in item ? <span className="tier-label">{resourceTiers[item.tier - 1].numeral}</span> : null;
     case 'status': return <Status value={item.status} />;
     case 'progress': {

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
-import { academyDatabasePath, defaultLibraryFile, initializeDatabase, readLibrary } from './db.ts';
+import { academyDatabasePath, defaultLibraryFile, initializeDatabase, readLibrary, readTaxonomy } from './db.ts';
 
 const contentTypes: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -79,6 +79,16 @@ async function handleRequest(db: DatabaseSync, distDirectory: string, request: I
     } catch (error) {
       console.error(error);
       sendJson(response, 500, { error: 'Library unavailable' });
+    }
+    return;
+  }
+
+  if (pathname === '/api/taxonomy') {
+    try {
+      sendJson(response, 200, readTaxonomy(db));
+    } catch (error) {
+      console.error(error);
+      sendJson(response, 500, { error: 'Taxonomy unavailable' });
     }
     return;
   }

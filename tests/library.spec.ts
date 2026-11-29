@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import type { Library, Resource } from '../src/model';
 import { validateLibrary } from '../src/model';
+import { testDisciplines, testTaxonomy } from './fixtures';
 import { chooseOption } from './helpers';
 
 const published = JSON.parse(readFileSync('data/library.json', 'utf8')) as Library;
@@ -18,15 +19,57 @@ const published = JSON.parse(readFileSync('data/library.json', 'utf8')) as Libra
 const date = '2026-10-26T12:00:00Z';
 const fixture: Library = {
   version: 1,
-  disciplines: {
-    Mathematics: ['Algebra', 'Geometry', 'Calculus', 'Probability'],
-    'Computer science': ['Algorithms', 'Systems', 'Theory', 'Programming languages'],
-    Writing: ['Structure', 'Style', 'Grammar', 'Rhetoric'],
-  },
+  taxonomy: testTaxonomy,
+  disciplines: testDisciplines,
   resources: [
-    { id: 'vectors', title: 'Vectors and transformations', creator: 'Test author', format: 'YouTube playlist', tier: 3, subjects: ['Mathematics'], url: 'https://example.com/vectors', description: 'A visual introduction.', notes: 'Linear transformations preserve addition and scaling.', status: 'completed', progress: 100, createdAt: date, updatedAt: date },
-    { id: 'python', title: 'Python basics', creator: 'Test teacher', format: 'Course', tier: 2, subjects: ['Computer science'], url: 'https://example.com/python', description: '', notes: 'Functions and small programs.', status: 'learning', progress: 40, createdAt: date, updatedAt: date },
-    { id: 'writing', title: 'Clear prose', creator: 'Test writer', format: 'Book', tier: 1, subjects: ['Writing'], url: '', description: '', notes: '', status: 'planned', progress: 0, createdAt: date, updatedAt: date },
+    {
+      id: 'vectors',
+      title: 'Vectors and transformations',
+      creator: 'Test author',
+      format: 'YouTube playlist',
+      tier: 3,
+      topics: ['T10001', 'T10005'],
+      keywords: ['linear-algebra', 'neuroscience'],
+      url: 'https://example.com/vectors',
+      description: 'A visual introduction.',
+      notes: 'Linear transformations preserve addition and scaling.',
+      status: 'completed',
+      progress: 100,
+      createdAt: date,
+      updatedAt: date,
+    },
+    {
+      id: 'python',
+      title: 'Python basics',
+      creator: 'Test teacher',
+      format: 'Course',
+      tier: 2,
+      topics: ['T10002'],
+      keywords: ['programming', 'neuroscience'],
+      url: 'https://example.com/python',
+      description: '',
+      notes: 'Functions and small programs.',
+      status: 'learning',
+      progress: 40,
+      createdAt: date,
+      updatedAt: date,
+    },
+    {
+      id: 'writing',
+      title: 'Clear prose',
+      creator: 'Test writer',
+      format: 'Book',
+      tier: 1,
+      topics: ['T10003'],
+      keywords: [],
+      url: '',
+      description: '',
+      notes: '',
+      status: 'planned',
+      progress: 0,
+      createdAt: date,
+      updatedAt: date,
+    },
   ],
   practice: [
     { id: 'essay', title: 'Explaining a matrix', format: 'Essay', subject: 'Mathematics', resourceId: 'vectors', url: '', content: 'A matrix describes a transformation.\n\nThe basis vectors show what it does.', status: 'finished', createdAt: date, updatedAt: date },
@@ -133,6 +176,11 @@ test('serves the committed catalog from SQLite using only first-party requests a
   expect(api.status()).toBe(200);
   expect(api.headers()['cache-control']).toBe('no-store');
   expect(await api.json()).toEqual(validateLibrary(published));
+
+  const taxonomyApi = await page.request.get(`${baseURL}/api/taxonomy`);
+  expect(taxonomyApi.status()).toBe(200);
+  expect(taxonomyApi.headers()['cache-control']).toBe('no-store');
+  expect(await taxonomyApi.json()).toEqual(published.taxonomy);
 
   const fallback = await page.request.get(`${baseURL}/practice`);
   expect(fallback.status()).toBe(200);
@@ -256,14 +304,46 @@ test('the head applies the startup theme before the application module runs', as
   await expectTheme(page, 'light');
 });
 
-test('search, combined filters, sorting and status tabs find published resources', async ({ page }) => {
+test('five-level OpenAlex filters narrow descendants, allow direct deeper filtering, and compose with independent keywords and search', async ({ page }) => {
   await useFixture(page);
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await chooseOption(page, 'Filter by subjects', 'Mathematics');
-  await chooseOption(page, 'Filter by format', 'YouTube playlist');
-  await page.getByRole('searchbox').fill('scaling');
+
+  // Direct deeper selection works without picking parents first
+  await chooseOption(page, 'Filter by topic', 'Linear Algebra and Matrix Analysis');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody')).toContainText('Vectors and transformations');
+
+  // Selecting an incompatible Domain clears descendant Topic selection; compatible Domain preserves or narrows Field options
+  await chooseOption(page, 'Filter by domain', 'Social Sciences');
+  await expect(page.getByRole('combobox', { name: 'Filter by topic', exact: true })).toHaveValue('All topics');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody')).toContainText('Clear prose');
+
+  // Domain narrows Field options
+  await page.getByRole('combobox', { name: 'Filter by field', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Filter by field', exact: true }).getByRole('option')).toHaveText(['All fields', 'Psychology']);
+  await page.keyboard.press('Escape');
+
+  await chooseOption(page, 'Filter by domain', 'All domains');
+
+  // Keyword stays independent and composes with Domain/Field/Subfield/Format
+  await chooseOption(page, 'Filter by keyword', 'neuroscience');
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await chooseOption(page, 'Filter by domain', 'Physical Sciences');
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await chooseOption(page, 'Filter by field', 'Mathematics');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody')).toContainText('Vectors and transformations');
+  await expect(page.getByRole('combobox', { name: 'Filter by keyword', exact: true })).toHaveValue('neuroscience');
+
+  await chooseOption(page, 'Filter by format', 'YouTube playlist');
+  await page.getByRole('searchbox').fill('T10001');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody')).toContainText('Vectors and transformations');
+
+  await page.getByRole('searchbox').fill('Cognitive Neuroscience');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+
   await page.getByRole('searchbox').fill('no matching entry');
   await expect(page.getByRole('heading', { name: 'No matches here' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
@@ -288,7 +368,9 @@ test('resources needing prerequisites are separate from resources ready to learn
   await page.getByRole('button', { name: 'Details for Clear prose', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('Prerequisites needed', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('progressbar')).toHaveAttribute('value', '0');
-  await expect(page.getByRole('dialog')).toContainText('Tier I overview of Writing');
+  await expect(page.getByRole('dialog')).toContainText('Tier I overview of Psychology');
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Topics', exact: true })).toContainText('Social Sciences › Psychology › Experimental and Cognitive Psychology › Cognitive Processes and Writing');
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Keywords', exact: true })).toHaveCount(0);
   data.resources.push(...['first', 'second'].map((id): Resource => ({
     ...data.resources[2], id, tier: 1, overview: id === 'first', status: 'completed', progress: 100,
   })));
@@ -298,10 +380,13 @@ test('resources needing prerequisites are separate from resources ready to learn
   await expect(page.getByRole('dialog')).toContainText('All requirements met');
 });
 
-test('readiness counts only completed resources in the discipline and target specialty', () => {
-  const target: Resource = { ...fixture.resources[2], subjects: ['Mathematics'], tier: 5, specialty: 'Topology' };
+test('readiness counts only completed resources in the primary OpenAlex field and target specialty', () => {
+  const target: Resource = { ...fixture.resources[2], topics: ['T10001'], tier: 5, specialty: 'Topology' };
   const completed = ([1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4] as const).map((tier, i): Resource => ({
-    ...fixture.resources[0], id: String(i), tier,
+    ...fixture.resources[0],
+    id: String(i),
+    tier,
+    topics: ['T10001'],
     overview: i === 0 ? true : undefined,
     areas: i === 2 ? ['Algebra', 'Geometry'] : i === 5 ? ['Calculus', 'Probability'] : undefined,
     specialty: tier === 4 ? 'Topology' : undefined,
@@ -314,8 +399,11 @@ test('readiness counts only completed resources in the discipline and target spe
     expect(status(incomplete)).toBe('prerequisites');
   }
   for (const [index, patch] of [
-    [0, { overview: false }], [2, { areas: ['Algebra'] }], [5, { areas: ['Algebra', 'Geometry'] }],
-    [9, { subjects: ['Writing', 'Mathematics'] }], [9, { specialty: 'Number theory' }],
+    [0, { overview: false }],
+    [2, { areas: ['Algebra'] }],
+    [5, { areas: ['Algebra', 'Geometry'] }],
+    [9, { topics: ['T10003', 'T10001'] }],
+    [9, { specialty: 'Number theory' }],
   ] as const) {
     expect(status(completed.map((item, i) => i === index ? { ...item, ...structuredClone(patch) } as Resource : item))).toBe('prerequisites');
   }
@@ -323,7 +411,7 @@ test('readiness counts only completed resources in the discipline and target spe
 
 test('invalid readiness classifications fail validation', () => {
   const data = structuredClone(fixture);
-  for (const patch of [{ status: 'prerequisites' }, { tier: 5 }, { areas: ['Unknown'] }, { overview: true }, { subjects: ['Unknown'] }]) {
+  for (const patch of [{ status: 'prerequisites' }, { tier: 5 }, { areas: ['Unknown'] }, { overview: true }, { topics: ['T99999'] }]) {
     expect(() => validateLibrary({ ...data, resources: [{ ...data.resources[0], ...patch }, ...data.resources.slice(1)] })).toThrow();
   }
   expect(() => validateLibrary({ ...data, practice: [{ ...data.practice[0], status: 'prerequisites' }] })).toThrow('Invalid practice');
@@ -442,10 +530,15 @@ test('command navigation and shortcuts work on phones without page overflow', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('details show read-only progress, notes, and related writing', async ({ page }) => {
+test('details show topic lineage, keywords, read-only progress, notes, and related writing', async ({ page }) => {
   await useFixture(page);
   await page.getByRole('button', { name: 'Details for Vectors and transformations' }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('list', { name: 'Topics', exact: true }).getByRole('listitem')).toHaveText([
+    'Physical Sciences › Mathematics › Applied Mathematics › Linear Algebra and Matrix Analysis',
+    'Life Sciences › Neuroscience › Cognitive Neuroscience › Neural and Behavioral Studies',
+  ]);
+  await expect(dialog.getByRole('list', { name: 'Keywords', exact: true }).getByRole('listitem')).toHaveText(['linear algebra', 'neuroscience']);
   await expect(dialog).toContainText('Linear transformations preserve addition and scaling.');
   await expect(dialog.getByRole('progressbar')).toHaveAttribute('value', '100');
   await expect(dialog.locator('input, textarea, select')).toHaveCount(0);
@@ -606,6 +699,21 @@ test('publication validation rejects broken relationships without changing sourc
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test('publication validation rejects a broken OpenAlex parent chain without changing source data', async () => {
+  const before = await readFile('data/library.json', 'utf8');
+  const directory = await mkdtemp(join(tmpdir(), 'academy-invalid-taxonomy-'));
+  try {
+    const data = structuredClone(fixture);
+    data.taxonomy.topics.T10001.subfieldId = '9999';
+    const path = join(directory, 'library.json');
+    await writeFile(path, JSON.stringify(data));
+    const result = spawnSync(process.execPath, ['scripts/validate-data.mjs', path], { encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Invalid OpenAlex topic');
+    expect(await readFile('data/library.json', 'utf8')).toBe(before);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('publication validation requires an integer resource tier from 1 to 5', async () => {
   const before = await readFile('data/library.json', 'utf8');
   const directory = await mkdtemp(join(tmpdir(), 'academy-tier-validation-'));
@@ -626,12 +734,19 @@ test('publication validation requires an integer resource tier from 1 to 5', asy
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test('resources require subject lists and reject invalid lists instead of silently replacing them', () => {
+test('resources require OpenAlex topic lists and reject legacy subjects', () => {
   const data = structuredClone(fixture);
-  data.resources[0].subjects = ['Mathematics', 'Physics'];
-  expect(validateLibrary(data).resources[0].subjects).toEqual(['Mathematics', 'Physics']);
-  for (const subjects of [undefined, null, 'Mathematics', [], [''], ['  '], ['Mathematics', 1], ['Mathematics', 'Mathematics']]) {
-    const invalid = { ...data, resources: [{ ...data.resources[0], subjects }, ...data.resources.slice(1)] };
-    expect(() => validateLibrary(invalid), `Reject ${JSON.stringify(subjects)}`).toThrow('Invalid resources');
+  data.resources[0].topics = ['T10001', 'T10005'];
+  expect(validateLibrary(data).resources[0].topics).toEqual(['T10001', 'T10005']);
+
+  for (const topics of [undefined, null, 'T10001', [], [''], ['10001'], ['T10001', 'T10001'], ['T99999']]) {
+    const invalid = { ...data, resources: [{ ...data.resources[0], topics }, ...data.resources.slice(1)] };
+    expect(() => validateLibrary(invalid), `Reject ${JSON.stringify(topics)}`).toThrow('Invalid resources');
   }
+  for (const keywords of [undefined, null, 'linear-algebra', ['Linear Algebra'], ['linear-algebra', 'linear-algebra'], ['unknown-slug']]) {
+    const invalid = { ...data, resources: [{ ...data.resources[0], keywords }, ...data.resources.slice(1)] };
+    expect(() => validateLibrary(invalid), `Reject ${JSON.stringify(keywords)}`).toThrow('Invalid resources');
+  }
+  const legacy = { ...data, resources: [{ ...data.resources[0], subjects: ['Mathematics'] }, ...data.resources.slice(1)] };
+  expect(() => validateLibrary(legacy)).toThrow('Invalid resources');
 });

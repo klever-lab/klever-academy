@@ -14,6 +14,37 @@ type PracticeFormat = typeof practiceFormats[number];
 type ResourceStatus = 'prerequisites' | 'planned' | 'learning' | 'completed';
 type PracticeStatus = 'draft' | 'finished';
 
+export interface OpenAlexDomain {
+  name: string;
+}
+
+export interface OpenAlexField {
+  name: string;
+  domainId: string;
+}
+
+export interface OpenAlexSubfield {
+  name: string;
+  fieldId: string;
+}
+
+export interface OpenAlexTopic {
+  name: string;
+  subfieldId: string;
+}
+
+export interface OpenAlexKeyword {
+  name: string;
+}
+
+export interface Taxonomy {
+  domains: Record<string, OpenAlexDomain>;
+  fields: Record<string, OpenAlexField>;
+  subfields: Record<string, OpenAlexSubfield>;
+  topics: Record<string, OpenAlexTopic>;
+  keywords: Record<string, OpenAlexKeyword>;
+}
+
 interface ResourcePublication {
   year: number;
   publisher: string;
@@ -30,7 +61,8 @@ export interface Resource {
   creator: string;
   format: ResourceFormat;
   tier: ResourceTier;
-  subjects: string[];
+  topics: string[];
+  keywords: string[];
   overview?: boolean;
   areas?: string[];
   specialty?: string;
@@ -59,26 +91,101 @@ export interface Practice {
 
 export interface Library {
   version: 1;
+  taxonomy: Taxonomy;
   disciplines: Record<string, string[]>;
   resources: Resource[];
   practice: Practice[];
 }
 
+export interface TopicLineage {
+  topicId: string;
+  topicName: string;
+  subfieldId: string;
+  subfieldName: string;
+  fieldId: string;
+  fieldName: string;
+  domainId: string;
+  domainName: string;
+}
+
+export interface DerivedTaxonomy {
+  domains: string[];
+  fields: string[];
+  subfields: string[];
+}
+
+export const openAlexIdPatterns = {
+  domain: /^[1-4]$/,
+  field: /^\d+$/,
+  subfield: /^\d+$/,
+  topic: /^T\d+$/,
+  keyword: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+} as const;
+
+export function topicLineage(topicId: string, taxonomy: Taxonomy): TopicLineage {
+  const topic = taxonomy.topics[topicId];
+  const subfield = taxonomy.subfields[topic.subfieldId];
+  const field = taxonomy.fields[subfield.fieldId];
+  const domain = taxonomy.domains[field.domainId];
+  return {
+    topicId,
+    topicName: topic.name,
+    subfieldId: topic.subfieldId,
+    subfieldName: subfield.name,
+    fieldId: subfield.fieldId,
+    fieldName: field.name,
+    domainId: field.domainId,
+    domainName: domain.name,
+  };
+}
+
+export function deriveResourceTaxonomy(resource: Resource, taxonomy: Taxonomy): DerivedTaxonomy {
+  const domains: string[] = [];
+  const fields: string[] = [];
+  const subfields: string[] = [];
+  const seenDomains = new Set<string>();
+  const seenFields = new Set<string>();
+  const seenSubfields = new Set<string>();
+
+  for (const topicId of resource.topics) {
+    const lineage = topicLineage(topicId, taxonomy);
+    if (!seenSubfields.has(lineage.subfieldId)) {
+      seenSubfields.add(lineage.subfieldId);
+      subfields.push(lineage.subfieldId);
+    }
+    if (!seenFields.has(lineage.fieldId)) {
+      seenFields.add(lineage.fieldId);
+      fields.push(lineage.fieldId);
+    }
+    if (!seenDomains.has(lineage.domainId)) {
+      seenDomains.add(lineage.domainId);
+      domains.push(lineage.domainId);
+    }
+  }
+  return { domains, fields, subfields };
+}
+
+export function primaryFieldId(resource: Resource, taxonomy: Taxonomy): string {
+  const subfieldId = taxonomy.topics[resource.topics[0]].subfieldId;
+  return taxonomy.subfields[subfieldId].fieldId;
+}
+
 // Indexed by the completed resource's tier (I–IV).
 export const completionTargets = [2, 3, 4, 4] as const;
 
-export function prerequisiteChecks(resource: Resource, resources: Resource[]) {
+export function prerequisiteChecks(resource: Resource, resources: Resource[], taxonomy: Taxonomy) {
   const { tier, specialty } = resource;
-  const discipline = resource.subjects[0];
-  const completed = resources.filter(item => item.status === 'completed' && item.subjects[0] === discipline);
+  const fieldId = primaryFieldId(resource, taxonomy);
+  const fieldName = taxonomy.fields[fieldId].name;
+  const completed = resources.filter(item => item.status === 'completed' && primaryFieldId(item, taxonomy) === fieldId);
   const checks: { label: string; count: number; required: number }[] = completionTargets.slice(0, tier - 1).map((required, index) => {
     const level = resourceTiers[index];
     const inSpecialty = level.value === 4;
     const count = completed.filter(item => item.tier === level.value && (!inSpecialty || item.specialty === specialty)).length;
-    return { label: `Tier ${level.numeral} resources in ${inSpecialty ? specialty : discipline}`, count, required };
+    return { label: `Tier ${level.numeral} resources in ${inSpecialty ? specialty : fieldName}`, count, required };
   });
   if (tier >= 2) checks.push({
-    label: `Tier I overview of ${discipline}`, count: completed.filter(item => item.tier === 1 && item.overview).length, required: 1,
+    label: `Tier I overview of ${fieldName}`, count: completed.filter(item => item.tier === 1 && item.overview).length, required: 1,
   });
   if (tier >= 3) {
     const areas = (levels: ResourceTier[]) => new Set(completed.filter(item => levels.includes(item.tier)).flatMap(item => item.areas ?? [])).size;
@@ -122,16 +229,21 @@ function validProgress(status: unknown, progress: unknown): boolean {
 }
 
 export function validateLibrary(data: unknown): Library {
-  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+  const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const nonBlankTrimmed = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value === value.trim();
   const hasStrings = (value: Record<string, unknown>, keys: string[]): boolean => keys.every(key => typeof value[key] === 'string');
   const validDates = (value: Record<string, unknown>): boolean => ['createdAt', 'updatedAt'].every(key => {
     const date = value[key];
     return typeof date === 'string' && Number.isFinite(Date.parse(date));
   });
   const validLink = (value: unknown): boolean => typeof value === 'string' && (value === '' || Boolean(safeUrl(value)));
-  const validSubjects = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 &&
-    value.every(subject => typeof subject === 'string' && subject.trim().length > 0 && subject === subject.trim()) &&
-    new Set(value.map(subject => subject.toLowerCase())).size === value.length;
+  const validUniqueLabels = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 &&
+    value.every(item => nonBlankTrimmed(item)) &&
+    new Set(value.map(item => item.toLowerCase())).size === value.length;
+  const validUniqueIds = (value: unknown, pattern: RegExp, allowEmpty: boolean): value is string[] =>
+    Array.isArray(value) && (allowEmpty || value.length > 0) &&
+    value.every(id => typeof id === 'string' && pattern.test(id)) &&
+    new Set(value).size === value.length;
   const validPublication = (value: unknown, book: boolean): boolean => {
     if (value === undefined) return true;
     if (!isRecord(value)) return false;
@@ -143,32 +255,80 @@ export function validateLibrary(data: unknown): Library {
       typeof value.sourceUrl === 'string' && Boolean(safeUrl(value.sourceUrl));
   };
 
-  if (!isRecord(data) || data.version !== 1 || !Array.isArray(data.resources) || !Array.isArray(data.practice)) throw new Error('Unsupported library');
-  const { resources, practice, disciplines } = data;
-  if (!isRecord(disciplines) || Array.isArray(disciplines) ||
-    new Set(Object.keys(disciplines).map(name => name.toLowerCase())).size !== Object.keys(disciplines).length ||
-    !Object.entries(disciplines).every(([name, areas]) => name.trim() && name === name.trim() &&
-      validSubjects(areas) && areas.length >= 4)) throw new Error('Invalid discipline definitions');
+  if (!isRecord(data) || data.version !== 1 || !isRecord(data.taxonomy) || !Array.isArray(data.resources) || !Array.isArray(data.practice)) {
+    throw new Error('Unsupported library');
+  }
+
+  const { taxonomy: rawTaxonomy, disciplines, resources, practice } = data;
+  if (!isRecord(rawTaxonomy.domains) || !isRecord(rawTaxonomy.fields) || !isRecord(rawTaxonomy.subfields) ||
+    !isRecord(rawTaxonomy.topics) || !isRecord(rawTaxonomy.keywords)) {
+    throw new Error('Invalid taxonomy');
+  }
+
+  for (const [id, entry] of Object.entries(rawTaxonomy.domains)) {
+    if (!openAlexIdPatterns.domain.test(id) || !isRecord(entry) || !nonBlankTrimmed(entry.name)) {
+      throw new Error(`Invalid OpenAlex domain: ${id}`);
+    }
+  }
+  for (const [id, entry] of Object.entries(rawTaxonomy.fields)) {
+    if (!openAlexIdPatterns.field.test(id) || !isRecord(entry) || !nonBlankTrimmed(entry.name) ||
+      typeof entry.domainId !== 'string' || !Object.hasOwn(rawTaxonomy.domains, entry.domainId)) {
+      throw new Error(`Invalid OpenAlex field: ${id}`);
+    }
+  }
+  for (const [id, entry] of Object.entries(rawTaxonomy.subfields)) {
+    if (!openAlexIdPatterns.subfield.test(id) || !isRecord(entry) || !nonBlankTrimmed(entry.name) ||
+      typeof entry.fieldId !== 'string' || !Object.hasOwn(rawTaxonomy.fields, entry.fieldId)) {
+      throw new Error(`Invalid OpenAlex subfield: ${id}`);
+    }
+  }
+  for (const [id, entry] of Object.entries(rawTaxonomy.topics)) {
+    if (!openAlexIdPatterns.topic.test(id) || !isRecord(entry) || !nonBlankTrimmed(entry.name) ||
+      typeof entry.subfieldId !== 'string' || !Object.hasOwn(rawTaxonomy.subfields, entry.subfieldId)) {
+      throw new Error(`Invalid OpenAlex topic: ${id}`);
+    }
+  }
+  for (const [id, entry] of Object.entries(rawTaxonomy.keywords)) {
+    if (!openAlexIdPatterns.keyword.test(id) || !isRecord(entry) || !nonBlankTrimmed(entry.name)) {
+      throw new Error(`Invalid OpenAlex keyword: ${id}`);
+    }
+  }
+
+  const taxonomy = rawTaxonomy as unknown as Taxonomy;
+
+  if (!isRecord(disciplines) ||
+    !Object.entries(disciplines).every(([fieldId, areas]) =>
+      Object.hasOwn(taxonomy.fields, fieldId) && validUniqueLabels(areas) && areas.length >= 4)) {
+    throw new Error('Invalid discipline definitions');
+  }
+
   if (!resources.every(resource =>
     isRecord(resource) &&
+    !('subjects' in resource) &&
     hasStrings(resource, ['id', 'title', 'creator', 'description', 'notes']) && resource.id && resource.title &&
-    validSubjects(resource.subjects) && validDates(resource) &&
+    validUniqueIds(resource.topics, openAlexIdPatterns.topic, false) &&
+    resource.topics.every(topicId => Object.hasOwn(taxonomy.topics, topicId)) &&
+    validUniqueIds(resource.keywords, openAlexIdPatterns.keyword, true) &&
+    resource.keywords.every(keywordId => Object.hasOwn(taxonomy.keywords, keywordId)) &&
+    validDates(resource) &&
     resourceFormats.some(format => format === resource.format) &&
     resourceTiers.some(tier => tier.value === resource.tier) &&
     validProgress(resource.status, resource.progress) && validLink(resource.url)
   )) throw new Error('Invalid resources');
+
   for (const resource of resources as Resource[]) {
-    const discipline = resource.subjects[0];
-    const areas = disciplines[discipline] as string[];
-    if (!Object.hasOwn(disciplines, discipline) ||
+    const fieldId = primaryFieldId(resource, taxonomy);
+    const areas = disciplines[fieldId] as string[] | undefined;
+    if (!areas ||
       (resource.areas !== undefined && (!(resource.tier === 2 || resource.tier === 3) ||
-        !validSubjects(resource.areas) || !resource.areas.every(area => areas.includes(area)))) ||
+        !validUniqueLabels(resource.areas) || !resource.areas.every(area => areas.includes(area)))) ||
       (resource.overview !== undefined && (resource.tier !== 1 || typeof resource.overview !== 'boolean')) ||
-      (resource.specialty !== undefined && (resource.tier < 4 || typeof resource.specialty !== 'string' ||
-        !resource.specialty.trim() || resource.specialty !== resource.specialty.trim())) ||
+      (resource.specialty !== undefined && (resource.tier < 4 || !nonBlankTrimmed(resource.specialty))) ||
       (resource.tier === 5 && !resource.specialty)) throw new Error(`Invalid prerequisite classification for ${resource.id}`);
   }
-  if (!resources.every(resource => validPublication(resource.publication, resource.format === 'Book' || resource.format === 'Textbook'))) throw new Error('Invalid resource publication metadata');
+  if (!resources.every(resource => validPublication(resource.publication, resource.format === 'Book' || resource.format === 'Textbook'))) {
+    throw new Error('Invalid resource publication metadata');
+  }
 
   const resourceIds = new Set(resources.map(resource => resource.id));
   if (resourceIds.size !== resources.length) throw new Error('Duplicate resources');
@@ -180,11 +340,15 @@ export function validateLibrary(data: unknown): Library {
     (item.resourceId === null || resourceIds.has(item.resourceId)) && validLink(item.url)
   )) throw new Error('Invalid practice');
   if (new Set(practice.map(item => item.id)).size !== practice.length) throw new Error('Duplicate practice');
+
   const library = data as unknown as Library;
-  return { ...library, resources: library.resources.map(resource => {
-    if (resource.status === 'planned' && prerequisiteChecks(resource, library.resources).some(check => check.count < check.required)) {
-      return { ...resource, status: 'prerequisites' };
-    }
-    return resource;
-  }) };
+  return {
+    ...library,
+    resources: library.resources.map(resource => {
+      if (resource.status === 'planned' && prerequisiteChecks(resource, library.resources, library.taxonomy).some(check => check.count < check.required)) {
+        return { ...resource, status: 'prerequisites' };
+      }
+      return resource;
+    }),
+  };
 }

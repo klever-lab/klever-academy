@@ -96,7 +96,7 @@ export function filterChoices<Row>(column: TableColumn, items: Row[], model: Tab
   if (Array.isArray(column.choices)) return column.choices;
   if (column.choices === 'values') return [...new Set(items.flatMap(item => {
     const value = model.value(item, column.key);
-    return Array.isArray(value) ? value : [String(value)];
+    return Array.isArray(value) ? value : value === null ? [] : [String(value)];
   }))].sort().map(value => ({ value, label: value }));
   return undefined;
 }

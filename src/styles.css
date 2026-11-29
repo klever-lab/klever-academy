@@ -186,6 +186,10 @@ main:focus { outline: none; }
 .subject-list > li { overflow-wrap: anywhere; }
 .subject-list > li + li::before { content: '·'; margin-right: 8px; color: var(--faint); }
 .eyebrow .subject-list { justify-content: flex-start; }
+.detail-section .subject-list { justify-content: flex-start; }
+.topic-lineage-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.topic-lineage-list li { overflow-wrap: anywhere; }
+.topic-lineage-list strong { color: var(--ink); font-weight: 500; }
 .tier-label { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .not-started { display: inline-flex; align-items: center; gap: 7px; color: var(--faint); font-size: 12px; white-space: nowrap; }
 .status-dot { display: inline-block; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0; }

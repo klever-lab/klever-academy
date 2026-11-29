@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Library } from '../src/model.ts';
 import { validateLibrary } from '../src/model.ts';
-import { createSchema, initializeDatabase, openAcademyDatabase, readLibrary, seedDatabase, syncLibrary } from './db.ts';
+import {
+  createSchema, initializeDatabase, openAcademyDatabase,
+  readDerivedResourceTaxonomy, readLibrary, readTaxonomy, seedDatabase, syncLibrary,
+} from './db.ts';
 import { createAcademyServer } from './index.ts';
 
 const libraryFile = 'data/library.json';
@@ -24,14 +27,27 @@ function seededDatabase(directory: string): DatabaseSync {
   return db;
 }
 
-test('creates the normalized schema, WAL mode, foreign keys, and busy timeout', () => {
+test('creates the normalized OpenAlex schema, WAL mode, foreign keys, and busy timeout', () => {
   const directory = temporaryDirectory('academy-schema-');
   const db = openAcademyDatabase(join(directory, 'academy.sqlite'));
   try {
     createSchema(db);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all()
       .map(row => String(row.name));
-    assert.deepEqual(tables, ['discipline_areas', 'disciplines', 'practice', 'resource_areas', 'resource_subjects', 'resources']);
+    assert.deepEqual(tables, [
+      'discipline_areas',
+      'disciplines',
+      'openalex_domains',
+      'openalex_fields',
+      'openalex_keywords',
+      'openalex_subfields',
+      'openalex_topics',
+      'practice',
+      'resource_areas',
+      'resource_keywords',
+      'resource_topics',
+      'resources',
+    ]);
     assert.equal((db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode, 'wal');
     assert.equal((db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys, 1);
     assert.equal((db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout, 5000);
@@ -41,19 +57,52 @@ test('creates the normalized schema, WAL mode, foreign keys, and busy timeout', 
   }
 });
 
-test('enforces foreign keys for resources, subjects, and related practice', () => {
+test('enforces foreign keys for OpenAlex hierarchy, resource links, and related practice', () => {
   const directory = temporaryDirectory('academy-foreign-keys-');
   const db = seededDatabase(directory);
   try {
     const resourceId = String((db.prepare('SELECT id FROM resources ORDER BY position LIMIT 1').get() as { id: string }).id);
+    const topicId = String((db.prepare('SELECT id FROM openalex_topics LIMIT 1').get() as { id: string }).id);
+    const keywordId = String((db.prepare('SELECT id FROM openalex_keywords LIMIT 1').get() as { id: string }).id);
+
+    assert.throws(() => db.prepare('INSERT INTO openalex_fields (id, name, domain_id) VALUES (?, ?, ?)').run('999', 'Bad Field', '9'));
+    assert.throws(() => db.prepare('INSERT INTO openalex_subfields (id, name, field_id) VALUES (?, ?, ?)').run('9999', 'Bad Subfield', '999'));
+    assert.throws(() => db.prepare('INSERT INTO openalex_topics (id, name, subfield_id) VALUES (?, ?, ?)').run('T99999', 'Bad Topic', '9999'));
+    assert.throws(() => db.prepare('INSERT INTO disciplines (field_id, position) VALUES (?, ?)').run('999', 99));
+    assert.throws(() => db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run('no-such-resource', topicId, 0));
+    assert.throws(() => db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run(resourceId, 'T99999', 99));
+    assert.throws(() => db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)').run('no-such-resource', keywordId, 0));
+    assert.throws(() => db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)').run(resourceId, 'missing-slug', 99));
+
     const practice = db.prepare(`
       INSERT INTO practice (id, title, format, subject, resource_id, url, content, status, created_at, updated_at, position)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     assert.throws(() => practice.run('missing', 'Missing', 'Essay', 'Biology', 'no-such-resource', '', '', 'draft', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0));
-    assert.throws(() => db.prepare('INSERT INTO resource_subjects (resource_id, subject, position) VALUES (?, ?, ?)').run('no-such-resource', 'Biology', 0));
     practice.run('linked', 'Linked', 'Essay', 'Biology', resourceId, '', '', 'draft', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 0);
     assert.throws(() => db.prepare('DELETE FROM resources WHERE id = ?').run(resourceId));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('derives unique subfields, fields, and domains in primary-first order via SQL joins', () => {
+  const directory = temporaryDirectory('academy-derive-');
+  const db = seededDatabase(directory);
+  try {
+    // human-biology has topics T10529 (SF 2802, F 28, D 1), T10174 (SF 1105, F 11, D 1), T10056 (SF 2804, F 28, D 1)
+    assert.deepEqual(readDerivedResourceTaxonomy(db, 'human-biology'), {
+      domains: ['1'],
+      fields: ['28', '11'],
+      subfields: ['2802', '1105', '2804'],
+    });
+    // alexey-guzey-on-sleep has topics T10316 (SF 3205, F 32, D 2) and T10136 (SF 2613, F 26, D 3)
+    assert.deepEqual(readDerivedResourceTaxonomy(db, 'alexey-guzey-on-sleep'), {
+      domains: ['2', '3'],
+      fields: ['32', '26'],
+      subfields: ['3205', '2613'],
+    });
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
@@ -99,6 +148,12 @@ test('invalid learning data fails without changing an existing database', () => 
     });
     assert.throws(() => syncLibrary(db, invalid), /Invalid practice/);
     assert.deepEqual(readLibrary(db), before);
+
+    const brokenChain = structuredClone(fixture);
+    const firstTopic = Object.keys(brokenChain.taxonomy.topics)[0];
+    brokenChain.taxonomy.topics[firstTopic].subfieldId = '999999';
+    assert.throws(() => syncLibrary(db, brokenChain), /Invalid OpenAlex topic/);
+    assert.deepEqual(readLibrary(db), before);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
@@ -113,7 +168,7 @@ test('startup validation rejects an invalid catalog before touching the database
   initialized.db.close();
   try {
     const invalid = structuredClone(fixture);
-    invalid.resources[0].subjects = ['Missing discipline'];
+    invalid.resources[0].topics = ['T99999999'];
     const invalidFile = join(directory, 'library.json');
     writeFileSync(invalidFile, JSON.stringify(invalid));
     assert.throws(() => initializeDatabase(invalidFile, databaseFile), /Invalid/);
@@ -128,7 +183,7 @@ test('startup validation rejects an invalid catalog before touching the database
   }
 });
 
-test('serves health, live library data, static assets, SPA fallback, and rejects traversal', async () => {
+test('serves health, live library and taxonomy data, static assets, SPA fallback, and rejects traversal', async () => {
   const directory = temporaryDirectory('academy-http-');
   const distDirectory = join(directory, 'dist');
   mkdirSync(join(distDirectory, 'assets'), { recursive: true });
@@ -149,6 +204,11 @@ test('serves health, live library data, static assets, SPA fallback, and rejects
     assert.equal(api.status, 200);
     assert.equal(api.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await api.json(), readLibrary(db));
+
+    const taxonomy = await fetch(`http://127.0.0.1:${port}/api/taxonomy`);
+    assert.equal(taxonomy.status, 200);
+    assert.equal(taxonomy.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await taxonomy.json(), readTaxonomy(db));
 
     const asset = await fetch(`http://127.0.0.1:${port}/assets/app.js`);
     assert.equal(asset.status, 200);

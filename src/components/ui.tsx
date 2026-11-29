@@ -10,6 +10,13 @@ const formatIcons: Record<string, LucideIcon> = {
   Essay: FileText, Video, Project: Code2, Notes: NotebookPen, Other: Link2,
 };
 
+const domainTones: Record<string, string> = {
+  '1': 'green',  // Life Sciences
+  '2': 'blue',   // Social Sciences
+  '3': 'purple', // Physical Sciences
+  '4': 'sand',   // Health Sciences
+};
+
 export function FormatIcon({ format, size = 18 }: { format: string; size?: number }) {
   if (format === 'YouTube playlist') return <svg width={size} height={size} viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M9 3h13a3 3 0 0 1 3 3v9" />
@@ -20,13 +27,13 @@ export function FormatIcon({ format, size = 18 }: { format: string; size?: numbe
   return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
 }
 
-export function ResourceMark({ format, subjects, large = false }: { format: string; subjects: string[]; large?: boolean }) {
-  const tone = subjects.includes('Mathematics') ? 'blue' : subjects.includes('Computer science') ? 'purple' : subjects.includes('Writing') ? 'sand' : subjects.includes('Biology') ? 'green' : 'neutral';
+export function ResourceMark({ format, domainId, large = false }: { format: string; domainId?: string; large?: boolean }) {
+  const tone = domainId ? (domainTones[domainId] ?? 'neutral') : 'neutral';
   return <span className={`resource-mark ${tone}${large ? ' large' : ''}`}><FormatIcon format={format} size={large ? 27 : 21} /></span>;
 }
 
-export function Subjects({ values }: { values: string[] }) {
-  return <ul className="subject-list" aria-label="Subjects">{values.map(value => <li key={value}>{value}</li>)}</ul>;
+export function TagList({ label, values }: { label: string; values: string[] }) {
+  return <ul className="subject-list" aria-label={label}>{values.map(value => <li key={value}>{value}</li>)}</ul>;
 }
 
 export function Status({ value }: { value: string }) {
