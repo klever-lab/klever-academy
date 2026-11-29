@@ -10,19 +10,6 @@ spec:
     requests:
       storage: 1Gi
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: klever-academy-tailscale
-  namespace: klever-academy
-data:
-  serve.json: |
-    {
-      "TCP": {"443": {"HTTPS": true}},
-      "Web": {"${TS_CERT_DOMAIN}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8080"}}}},
-      "AllowFunnel": {"${TS_CERT_DOMAIN}:443": true}
-    }
----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -64,4 +51,6 @@ spec:
               - 192.168.0.0/16
               - 224.0.0.0/4
       ports:
+        - {port: 7844, protocol: TCP}
+        - {port: 7844, protocol: UDP}
         - {port: 443, protocol: TCP}

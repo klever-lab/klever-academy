@@ -15,26 +15,33 @@ Set the GHCR package visibility to public once after the first push. The Guarani
 The [Kubernetes manifests](../kubernetes/) target the Guaranine K3s cluster on Kairos/Hadron:
 
 - `namespace.yaml` creates `klever-academy` with Pod Security `restricted` for enforce, audit, and warn.
-- `storage-and-network.yaml` creates the `1Gi` `openebs-hostpath` `ReadWriteOnce` volume, the Tailscale Funnel `serve.json` ConfigMap, default-deny networking, and the app's DNS and HTTPS allow rules.
-- `deployment.yaml` runs one app replica with `strategy: Recreate`, a read-only root filesystem, dropped capabilities, and no service-account token. Its `tailscale/tailscale` sidecar uses userspace networking, `TS_HOSTNAME=klever-academy`, and the `authkey` in the `klever-academy-tailnet` Secret. Funnel proxies public HTTPS `443` to `http://127.0.0.1:8080`.
+- `storage-and-network.yaml` creates the `1Gi` `openebs-hostpath` `ReadWriteOnce` volume, default-deny networking, and the app's DNS and Cloudflare Tunnel allow rules: `kube-dns` on UDP/TCP `53`, and public TCP/UDP `7844` plus TCP `443` for `cloudflared`.
+- `deployment.yaml` runs one app replica with `strategy: Recreate`, a read-only root filesystem, dropped capabilities, and no service-account token. Its `cloudflare/cloudflared` sidecar reads the tunnel token from the `tunnel-token` key in the `klever-academy-cloudflare` Secret and proxies public HTTPS to `http://127.0.0.1:8080` through the tunnel.
 - `updater.yaml` installs a namespace-scoped updater `CronJob`. Every five minutes it reads the `:main` digest from GHCR and patches `deployment/klever-academy` to that digest when it changes. Its Role can only `get` and `patch` that deployment.
 
-The public address is the Funnel hostname `https://klever-academy.<tailnet>.ts.net/`, where `<tailnet>` is the tailnet DNS name in the Tailscale admin console. The tailnet policy must grant Funnel to the node tag used by the auth key.
+The public address is `https://academy.klever.lol/`, served by a Cloudflare Tunnel whose Public Hostname `academy.klever.lol` routes to `http://127.0.0.1:8080`.
 
 ### One-time operator bootstrap
 
-Headless workers and CI cannot apply manifests: they have no cluster kubeconfig or Tailscale secret. Run this once from the operator machine connected to the tailnet. Create a preauthorized, reusable auth key for a tag allowed to use Funnel.
+Headless workers and CI cannot apply manifests: they have no cluster kubeconfig or Cloudflare Tunnel token. Run this once from the operator machine with access to the Cloudflare dashboard and the Guaranine cluster.
+
+Create a Cloudflare Tunnel for the `klever.lol` zone, add the Public Hostname `academy.klever.lol` routed to `http://127.0.0.1:8080`, and copy the tunnel token. Then create the Secret and apply the manifests:
 
 ```sh
+read -rsp 'Cloudflare tunnel token: ' CF_TUNNEL_TOKEN; echo
 kubectl apply -f kubernetes/namespace.yaml
-read -rsp 'Tailscale auth key: ' TS_AUTHKEY; echo
-kubectl -n klever-academy create secret generic klever-academy-tailnet \
-  --from-literal=authkey="$TS_AUTHKEY"
-unset TS_AUTHKEY
+kubectl -n klever-academy create secret generic klever-academy-cloudflare \
+  --from-literal=tunnel-token="$CF_TUNNEL_TOKEN"
+unset CF_TUNNEL_TOKEN
 kubectl apply -f kubernetes/
 kubectl -n klever-academy rollout status deployment/klever-academy
 ```
 
-`kubectl apply -f kubernetes/` also reapplies the namespace and secret references; the Secret itself is created only by the command above. Check the rollout, then open the Funnel URL and confirm `/healthz` returns `{"ok":true}` and `/api/library` returns the catalog.
+`kubectl apply -f kubernetes/` also reapplies the namespace and Secret references; the Secret itself is created only by the command above. Check the rollout, then confirm the public endpoints:
+
+```sh
+curl -fsS https://academy.klever.lol/healthz
+curl -fsS https://academy.klever.lol/api/library >/dev/null
+```
 
 Catalog updates continue to ship through `main`. The CI image push changes the `:main` digest and the updater rolls the deployment on its next run; no manual `kubectl` step is needed after bootstrap.

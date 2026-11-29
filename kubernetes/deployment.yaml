@@ -47,44 +47,31 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /var/lib/klever-academy}
             - {name: app-tmp, mountPath: /tmp}
-        - name: tailscale
-          image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
           securityContext:
-            runAsUser: 10001
-            runAsGroup: 10001
+            runAsUser: 65532
+            runAsGroup: 65532
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           env:
-            - {name: TS_HOSTNAME, value: klever-academy}
-            - {name: TS_AUTH_ONCE, value: "true"}
-            - {name: TS_USERSPACE, value: "true"}
-            - {name: TS_ACCEPT_DNS, value: "false"}
-            - {name: TS_KUBE_SECRET, value: ""}
-            - {name: TS_EXTRA_ARGS, value: "--accept-routes=false --ssh=false"}
-            - {name: TS_STATE_DIR, value: /data/tailscale}
-            - {name: TS_SOCKET, value: /tmp/tailscaled.sock}
-            - {name: TS_SERVE_CONFIG, value: /etc/tailscale/serve.json}
-            - {name: TS_ENABLE_HEALTH_CHECK, value: "true"}
-            - {name: TS_LOCAL_ADDR_PORT, value: "0.0.0.0:9002"}
-            - name: TS_AUTHKEY
+            - name: TUNNEL_TOKEN
               valueFrom:
-                secretKeyRef: {name: klever-academy-tailnet, key: authkey}
+                secretKeyRef: {name: klever-academy-cloudflare, key: tunnel-token}
           resources:
             requests: {cpu: 25m, memory: 64Mi}
-            limits: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: 250m, memory: 128Mi}
           readinessProbe:
-            httpGet: {path: /healthz, port: 9002}
-          volumeMounts:
-            - {name: data, mountPath: /data}
-            - {name: tailscale-tmp, mountPath: /tmp}
-            - {name: serve, mountPath: /etc/tailscale, readOnly: true}
+            httpGet: {path: /ready, port: 2000}
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /ready, port: 2000}
+            timeoutSeconds: 3
+            failureThreshold: 6
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: klever-academy}
-        - name: serve
-          configMap: {name: klever-academy-tailscale}
         - name: app-tmp
           emptyDir: {}
-        - name: tailscale-tmp
-          emptyDir: {sizeLimit: 16Mi}
