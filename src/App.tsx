@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, CircleHelp, Github, Library, Moon, NotebookPen, Search, Sun, X } from 'lucide-react';
+import { ArrowUpRight, CircleHelp, Github, Library, Moon, NotebookPen, Search, Sun, Swords, X } from 'lucide-react';
 import { deriveResourceTaxonomy, practiceFormats, resourceFormats, resourceTiers, topicLineage } from './model';
 import type { Library as LibraryData } from './model';
 import { loadLibrary } from './library';
 import { Select } from './components/ui';
 import { PracticeDetails, ResourceDetails } from './components/Details';
 import { CollectionInfo } from './components/CollectionInfo';
+import { ArenaView } from './components/ArenaView';
 import { Commands, KeyboardShortcuts } from './components/Commands';
 import type { Command, CommandMode } from './components/Commands';
 import { CollectionTable } from './components/CollectionTable';
@@ -47,7 +48,13 @@ const emptyFilters = (): Filters => ({
   tier: 'all',
   resource: 'all',
 });
-const currentPage = (): CollectionPage => window.location.hash.startsWith('#/practice') ? 'practice' : 'resources';
+type Page = CollectionPage | 'arena';
+const currentPage = (): Page =>
+  window.location.hash.startsWith('#/arena')
+    ? 'arena'
+    : window.location.hash.startsWith('#/practice')
+      ? 'practice'
+      : 'resources';
 
 const quickToColumnKey: Partial<Record<keyof Filters, string>> = {
   domain: 'domains',
@@ -91,7 +98,8 @@ export default function App() {
 }
 
 function Academy({ library }: { library: LibraryData }) {
-  const [page, setPage] = useState(currentPage);
+  const [page, setPage] = useState<Page>(currentPage);
+  const collectionPage: CollectionPage = page === 'practice' ? 'practice' : 'resources';
   const [allFilters, setAllFilters] = useState<Record<CollectionPage, Filters>>(() => ({ resources: emptyFilters(), practice: emptyFilters() }));
   const [modal, setModal] = useState<Modal>(null);
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -105,32 +113,33 @@ function Academy({ library }: { library: LibraryData }) {
   const practiceDefinition = useMemo(() => practiceColumns.map(column => column.key === 'resource' ? { ...column, choices: [{ value: 'independent', label: 'Independent' }, ...library.resources.map(resource => ({ value: resource.id, label: resource.title }))] } : column), [library]);
   const searchRef = useRef<HTMLInputElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
-  const filters = allFilters[page];
+  const filters = allFilters[collectionPage];
   const isResources = page === 'resources';
+  const isArena = page === 'arena';
   const updateFilters = (patch: Partial<Filters>) => {
-    setAllFilters(current => ({ ...current, [page]: { ...current[page], ...patch } }));
+    setAllFilters(current => ({ ...current, [collectionPage]: { ...current[collectionPage], ...patch } }));
     setTableViews(current => {
-      const columnFilters = { ...current[page].filters };
+      const columnFilters = { ...current[collectionPage].filters };
       for (const key of Object.keys(patch) as (keyof Filters)[]) {
         if (key === 'search') continue;
         delete columnFilters[(isResources && quickToColumnKey[key]) || key];
       }
-      return { ...current, [page]: { ...current[page], filters: columnFilters } };
+      return { ...current, [collectionPage]: { ...current[collectionPage], filters: columnFilters } };
     });
   };
   const clearFilters = () => {
-    setAllFilters(current => ({ ...current, [page]: emptyFilters() }));
-    setTableViews(current => ({ ...current, [page]: { ...current[page], filters: {} } }));
+    setAllFilters(current => ({ ...current, [collectionPage]: emptyFilters() }));
+    setTableViews(current => ({ ...current, [collectionPage]: { ...current[collectionPage], filters: {} } }));
   };
-  const updateTable = (update: TableViewUpdate) => setTableViews(current => ({ ...current, [page]: update(current[page]) }));
+  const updateTable = (update: TableViewUpdate) => setTableViews(current => ({ ...current, [collectionPage]: update(current[collectionPage]) }));
   const updateColumnFilter = (key: string, filter?: ColumnFilter) => {
     setTableViews(current => {
-      const next = { ...current[page].filters };
+      const next = { ...current[collectionPage].filters };
       if (filter) next[key] = filter; else delete next[key];
-      return { ...current, [page]: { ...current[page], filters: next } };
+      return { ...current, [collectionPage]: { ...current[collectionPage], filters: next } };
     });
     const quickKey = columnToQuickKey[key];
-    if (quickKey) setAllFilters(current => ({ ...current, [page]: { ...current[page], [quickKey]: 'all' } }));
+    if (quickKey) setAllFilters(current => ({ ...current, [collectionPage]: { ...current[collectionPage], [quickKey]: 'all' } }));
   };
   const toggleTheme = () => {
     manualTheme.current = true;
@@ -149,7 +158,9 @@ function Academy({ library }: { library: LibraryData }) {
     follow();
     return () => preference.removeEventListener('change', follow);
   }, []);
-  useEffect(() => { document.title = `KLEVER Academy · ${isResources ? 'Resources' : 'Practice'}`; }, [isResources]);
+  useEffect(() => {
+    document.title = `KLEVER Academy · ${isArena ? 'Argument Arena' : isResources ? 'Resources' : 'Practice'}`;
+  }, [isArena, isResources]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#080b0d' : '#ecefec');
@@ -164,8 +175,9 @@ function Academy({ library }: { library: LibraryData }) {
       if (!inCommands && event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.altKey && !event.ctrlKey && !event.metaKey) {
         if (!event.shiftKey && event.code === 'KeyJ') { event.preventDefault(); setModal({ type: 'commands', mode: 'pages' }); }
-        else if (!event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
-          event.preventDefault(); setModal(null); window.location.hash = event.code === 'Digit1' ? '/resources' : '/practice';
+        else if (!event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3')) {
+          event.preventDefault(); setModal(null);
+          window.location.hash = event.code === 'Digit1' ? '/resources' : event.code === 'Digit2' ? '/practice' : '/arena';
         } else if (event.shiftKey && event.code === 'KeyT') { event.preventDefault(); setModal(null); toggleTheme(); }
         else if (!event.shiftKey && event.code === 'Slash') { event.preventDefault(); setModal({ type: 'shortcuts' }); }
       } else if (!modal && event.key === '/' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); searchRef.current?.focus(); }
@@ -302,6 +314,7 @@ function Academy({ library }: { library: LibraryData }) {
   const destinations: Command[] = [
     { label: 'Resources', keys: ['Alt', '1'], run: () => { window.location.hash = '/resources'; } },
     { label: 'Practice', keys: ['Alt', '2'], run: () => { window.location.hash = '/practice'; } },
+    { label: 'Argument Arena', keys: ['Alt', '3'], run: () => { window.location.hash = '/arena'; } },
   ];
 
   function viewPractice(resourceId: string) {
@@ -314,16 +327,17 @@ function Academy({ library }: { library: LibraryData }) {
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     <header className="topbar">
       <a href="#/resources" className="brand" aria-label="KLEVER Academy home"><svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 7v18M24 7 12 18m5-5 8 12" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg><span>KLEVER<span className="brand-secondary"> Academy</span></span></a>
-      <nav aria-label="Main navigation" className="main-nav"><a href="#/resources" aria-current={isResources ? 'page' : undefined}><Library size={17} /><span>Resources</span></a><a href="#/practice" aria-current={!isResources ? 'page' : undefined}><NotebookPen size={17} /><span>Practice</span>{library.practice.length > 0 && <span className="nav-count">{library.practice.length}</span>}</a></nav>
+      <nav aria-label="Main navigation" className="main-nav"><a href="#/resources" aria-current={isResources ? 'page' : undefined}><Library size={17} /><span>Resources</span></a><a href="#/practice" aria-current={page === 'practice' ? 'page' : undefined}><NotebookPen size={17} /><span>Practice</span>{library.practice.length > 0 && <span className="nav-count">{library.practice.length}</span>}</a><a href="#/arena" aria-current={isArena ? 'page' : undefined}><Swords size={17} /><span>Arena</span></a></nav>
       <div className="topbar-utilities"><button ref={launcherRef} type="button" className="search-launcher" title="Open search and commands" aria-label="Open search and commands" aria-keyshortcuts="Control+k Meta+k Control+Space" aria-haspopup="dialog" aria-expanded={modal?.type === 'commands'} onClick={() => setModal({ type: 'commands', mode: 'commands' })}><Search size={15} aria-hidden="true" focusable="false" /></button><button type="button" className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => toggleTheme()}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><span className="utility-divider" /><a className="source-button" aria-label="View source" href={repositoryUrl} target="_blank" rel="noopener noreferrer"><Github size={16} /><span>View source</span><ArrowUpRight size={13} /></a></div>
     </header>
     <main id="main-content" className={`${page}-page`} tabIndex={-1}>
-      <h1 className="sr-only">{isResources ? 'Learning resources' : 'Practice'}</h1>
+      <h1 className="sr-only">{isArena ? 'Argument Arena' : isResources ? 'Learning resources' : 'Practice'}</h1>
+      {isArena ? <ArenaView onHelp={() => setModal({ type: 'info' })} /> : <>
       <div className="collection-navigation">
         <div className="collection-tabs" role="group" aria-label={isResources ? 'Resource status filters' : 'Practice status filters'}>{statuses.map(([key, label]) => <button key={key} type="button" aria-pressed={filters.status === key} className={filters.status === key ? 'active' : ''} onClick={() => updateFilters({ status: key })}>{label}<span>{counts[key]}</span></button>)}</div>
         <button type="button" className="button quiet help-button" aria-haspopup="dialog" aria-expanded={modal?.type === 'info'} onClick={() => setModal({ type: 'info' })}><CircleHelp size={16} aria-hidden="true" focusable="false" />Help</button>
       </div>
-      <CollectionTable<LearningItem> key={page} label={isResources ? 'Resources' : 'Practice'} columns={isResources ? resourceDefinition : practiceDefinition} defaults={isResources ? defaultResourceColumns : defaultPracticeColumns} rows={candidates} allRows={collection} model={model} rowLabel={item => item.title} view={tableViews[page]} onViewChange={updateTable} onColumnFilter={updateColumnFilter} onResetFilters={clearFilters} hasFilters={hasFilters}
+      <CollectionTable<LearningItem> key={collectionPage} label={isResources ? 'Resources' : 'Practice'} columns={isResources ? resourceDefinition : practiceDefinition} defaults={isResources ? defaultResourceColumns : defaultPracticeColumns} rows={candidates} allRows={collection} model={model} rowLabel={item => item.title} view={tableViews[collectionPage]} onViewChange={updateTable} onColumnFilter={updateColumnFilter} onResetFilters={clearFilters} hasFilters={hasFilters}
         onOpen={item => setModal({ type: 'creator' in item ? 'resource' : 'practice', id: item.id })}
         renderCell={(item, column) => renderCollectionCell(item, column, model, library, viewPractice, id => setModal({ type: 'resource', id }))}
         emptyTitle={isResources ? 'No resources published yet' : 'No practice published yet'} emptyDescription={isResources ? 'Books, playlists, and courses will appear here.' : 'Published essays, videos, and projects will appear here.'}
@@ -343,6 +357,7 @@ function Academy({ library }: { library: LibraryData }) {
           {!isResources && library.practice.length > 0 && (showAll || filters.resource !== 'all') && <label>Related resource<Select label="Filter by resource" value={filters.resource} onChange={resource => updateFilters({ resource })} className="resource-filter" options={[{ value: 'all', label: 'All resources' }, { value: 'independent', label: 'Independent practice' }, ...library.resources.map(resource => ({ value: resource.id, label: resource.title }))]} /></label>}
         </>}
         notice={filters.resource !== 'all' && !isResources && <div className="active-filter"><span>Related to <strong>{filters.resource === 'independent' ? 'Independent practice' : resourceById.get(filters.resource)?.title}</strong></span><button type="button" className="icon-button" aria-label="Clear resource filter" onClick={() => updateFilters({ resource: 'all' })}><X size={14} /></button></div>} />
+      </>}
     </main>
     {modal?.type === 'commands' && <Commands key={modal.mode} commands={commands} destinations={destinations} initialMode={modal.mode} onClose={() => setModal(null)} returnFocus={launcherRef.current} />}
     {modal?.type === 'shortcuts' && <KeyboardShortcuts onClose={() => setModal(null)} returnFocus={launcherRef.current} />}

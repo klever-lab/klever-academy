@@ -45,9 +45,42 @@ function staticTarget(distDirectory: string, pathname: string): string | null {
   return target === root || target.startsWith(`${root}${sep}`) ? target : null;
 }
 
-export function createAcademyServer(db: DatabaseSync, distDirectory = process.env.ACADEMY_DIST || 'dist'): Server {
+const arenaRepositoryUrl = 'https://github.com/klever-lab/argument-arena';
+const kleverOrganizationUrl = 'https://github.com/klever-lab';
+const academyPublicUrl = 'https://academy.klever.lol';
+
+function unavailableArenaStats(reason: 'not_configured' | 'unavailable') {
+  return {
+    available: false,
+    reason,
+    organization: kleverOrganizationUrl,
+    academy: academyPublicUrl,
+    repository: arenaRepositoryUrl,
+    ready: false,
+    updated_at: null,
+    counts: null,
+    leaderboard: [],
+    recent_matches: [],
+  };
+}
+
+async function fetchArenaJson(arenaUrl: string, path: string): Promise<{ ok: boolean; status: number; data?: Record<string, unknown> }> {
+  const base = arenaUrl.trim().replace(/\/+$/, '');
+  const response = await fetch(`${base}${path}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) return { ok: false, status: response.status };
+  return { ok: true, status: response.status, data: await response.json() as Record<string, unknown> };
+}
+
+export function createAcademyServer(
+  db: DatabaseSync,
+  distDirectory = process.env.ACADEMY_DIST || 'dist',
+  arenaUrl = process.env.ARGUMENT_ARENA_URL || '',
+): Server {
   return createServer((request, response) => {
-    handleRequest(db, distDirectory, request, response).catch(error => {
+    handleRequest(db, distDirectory, arenaUrl, request, response).catch(error => {
       console.error(error);
       if (!response.headersSent) sendJson(response, 500, { error: 'Internal server error' });
       else response.destroy();
@@ -55,7 +88,7 @@ export function createAcademyServer(db: DatabaseSync, distDirectory = process.en
   });
 }
 
-async function handleRequest(db: DatabaseSync, distDirectory: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+async function handleRequest(db: DatabaseSync, distDirectory: string, arenaUrl: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
   const method = request.method ?? 'GET';
   if (method !== 'GET' && method !== 'HEAD') {
     send(response, 405, 'Method not allowed', { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
@@ -89,6 +122,47 @@ async function handleRequest(db: DatabaseSync, distDirectory: string, request: I
     } catch (error) {
       console.error(error);
       sendJson(response, 500, { error: 'Taxonomy unavailable' });
+    }
+    return;
+  }
+
+  if (pathname === '/api/arena/stats') {
+    if (!arenaUrl.trim()) {
+      sendJson(response, 200, unavailableArenaStats('not_configured'));
+      return;
+    }
+    try {
+      const upstream = await fetchArenaJson(arenaUrl, '/api/arena/stats');
+      if (!upstream.ok || !upstream.data) {
+        sendJson(response, 200, unavailableArenaStats('unavailable'));
+        return;
+      }
+      sendJson(response, 200, { available: true, ...upstream.data });
+    } catch {
+      sendJson(response, 200, unavailableArenaStats('unavailable'));
+    }
+    return;
+  }
+
+  if (pathname.startsWith('/api/arena/profiles/')) {
+    const userId = pathname.slice('/api/arena/profiles/'.length);
+    if (!/^[1-9][0-9]{0,19}$/.test(userId)) {
+      sendJson(response, 400, { error: 'Invalid user ID' });
+      return;
+    }
+    if (!arenaUrl.trim()) {
+      sendJson(response, 503, { error: 'Argument Arena unavailable' });
+      return;
+    }
+    try {
+      const upstream = await fetchArenaJson(arenaUrl, `/api/arena/profiles/${userId}`);
+      if (!upstream.ok || !upstream.data) {
+        sendJson(response, 502, { error: 'Argument Arena unavailable' });
+        return;
+      }
+      sendJson(response, 200, upstream.data);
+    } catch {
+      sendJson(response, 502, { error: 'Argument Arena unavailable' });
     }
     return;
   }

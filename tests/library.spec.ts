@@ -501,7 +501,7 @@ test('command navigation and shortcuts work on phones without page overflow', as
   const pages = page.getByRole('dialog', { name: 'Jump to a page', exact: true });
   const input = pages.getByRole('combobox', { name: 'Jump to a page', exact: true });
   await expect(input).toBeFocused();
-  await expect(pages.getByRole('option')).toHaveCount(2);
+  await expect(pages.getByRole('option')).toHaveCount(3);
   await input.fill('practice');
   await expect(pages.getByRole('option', { name: 'Practice', exact: true })).toBeVisible();
   await page.keyboard.press('Enter');

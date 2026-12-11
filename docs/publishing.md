@@ -15,8 +15,8 @@ Set the GHCR package visibility to public once after the first push. The Guarani
 The [Kubernetes manifests](../kubernetes/) target the Guaranine K3s cluster on Kairos/Hadron:
 
 - `namespace.yaml` creates `klever-academy` with Pod Security `restricted` for enforce, audit, and warn.
-- `storage-and-network.yaml` creates the `1Gi` `openebs-hostpath` `ReadWriteOnce` volume, default-deny networking, and the app's DNS and Cloudflare Tunnel allow rules: `kube-dns` on UDP/TCP `53`, and public TCP/UDP `7844` plus TCP `443` for `cloudflared`.
-- `deployment.yaml` runs one app replica with `strategy: Recreate`, a read-only root filesystem, dropped capabilities, and no service-account token. Its `cloudflare/cloudflared` sidecar reads the tunnel token from the `tunnel-token` key in the `klever-academy-cloudflare` Secret and proxies public HTTPS to `http://127.0.0.1:8080` through the tunnel.
+- `storage-and-network.yaml` creates the `1Gi` `openebs-hostpath` `ReadWriteOnce` volume, default-deny networking, and the app's DNS, Cloudflare Tunnel, and in-cluster Argument Arena stats egress rules: `kube-dns` on UDP/TCP `53`, public TCP/UDP `7844` plus TCP `443` for `cloudflared`, and TCP `8080` to `app: argument-arena` pods in namespace `argument-arena`.
+- `deployment.yaml` runs one app replica with `strategy: Recreate`, a read-only root filesystem, dropped capabilities, and no service-account token. It sets `ARGUMENT_ARENA_URL` to the in-cluster `argument-arena-stats` Service for read-only `/api/arena/*` proxying. Its `cloudflare/cloudflared` sidecar reads the tunnel token from the `tunnel-token` key in the `klever-academy-cloudflare` Secret and proxies public HTTPS to `http://127.0.0.1:8080` through the tunnel.
 - `updater.yaml` installs a namespace-scoped updater `CronJob`. Every five minutes it reads the `:main` digest from GHCR and patches `deployment/klever-academy` to that digest when it changes. Its Role can only `get` and `patch` that deployment.
 
 The public address is `https://academy.klever.lol/`, served by a Cloudflare Tunnel whose Public Hostname `academy.klever.lol` routes to `http://127.0.0.1:8080`.

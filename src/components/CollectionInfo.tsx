@@ -2,11 +2,16 @@ import { BookOpen, ChartNoAxesColumnIncreasing, ChevronDown, Library, SlidersHor
 import { Dialog, Status } from './ui';
 import { completionTargets, resourceTiers } from '../model';
 
-export function CollectionInfo({ collection, onClose }: { collection: 'resources' | 'practice'; onClose: () => void }) {
+export function CollectionInfo({ collection, onClose }: { collection: 'resources' | 'practice' | 'arena'; onClose: () => void }) {
   const isResources = collection === 'resources';
-  return <Dialog title={isResources ? 'About learning resources' : 'About practice'} onClose={onClose} className={isResources ? 'resource-guide' : ''}>
+  const isArena = collection === 'arena';
+  return <Dialog title={isArena ? 'About Argument Arena' : isResources ? 'About learning resources' : 'About practice'} onClose={onClose} className={isResources ? 'resource-guide' : ''}>
     <div className="dialog-body collection-info">
-      {isResources ? <div className="guide-columns">
+      {isArena ? <>
+        <p>Argument Arena is KLEVER Academy’s Discord debate and reasoning practice bot. This view displays live public standings and recent managed debates read directly from the in-cluster bot.</p>
+        <h3>Privacy</h3>
+        <p>Only public competitive standings, public managed-match summaries, and explicitly opted-in public profiles are shown. Private profile insights and private reasoning training remain Discord-only.</p>
+      </> : isResources ? <div className="guide-columns">
         <div className="guide-overview">
           <section>
             <h3><Library aria-hidden="true" />Browsing</h3>
@@ -58,11 +63,11 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
         </table>
         <p>Open a resource to see its counts. Recording a completion updates readiness throughout the catalog.</p>
       </section>}
-      {isResources ? <details className="guide-controls">
+      {!isArena && (isResources ? <details className="guide-controls">
         <summary><SlidersHorizontal size={16} aria-hidden="true" />Table controls<ChevronDown size={16} aria-hidden="true" /></summary>
         <TableHelp />
-      </details> : <><h3>Table controls</h3><TableHelp /></>}
-      <p className="subsidiary-note">KLEVER Academy is a subsidiary of <a href="https://github.com/klever-lab" target="_blank" rel="noopener noreferrer">KLEVER</a>.</p>
+      </details> : <><h3>Table controls</h3><TableHelp /></>)}
+      <p className="subsidiary-note">KLEVER Academy and <a href="https://github.com/klever-lab/argument-arena" target="_blank" rel="noopener noreferrer">Argument Arena</a> are subsidiaries of <a href="https://github.com/klever-lab" target="_blank" rel="noopener noreferrer">KLEVER</a>.</p>
     </div>
   </Dialog>;
 }

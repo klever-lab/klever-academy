@@ -54,3 +54,8 @@ spec:
         - {port: 7844, protocol: TCP}
         - {port: 7844, protocol: UDP}
         - {port: 443, protocol: TCP}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: argument-arena}}
+          podSelector: {matchLabels: {app: argument-arena}}
+      ports:
+        - {port: 8080, protocol: TCP}

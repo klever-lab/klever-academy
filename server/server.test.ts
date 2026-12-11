@@ -225,6 +225,75 @@ test('serves health, live library and taxonomy data, static assets, SPA fallback
     const traversal = await rawGet(port, '/..%2fsecret.txt');
     assert.equal(traversal.status, 403);
     assert.equal(traversal.body, 'Forbidden');
+
+    const arenaOff = await fetch(`http://127.0.0.1:${port}/api/arena/stats`);
+    assert.equal(arenaOff.status, 200);
+    const arenaOffBody = await arenaOff.json() as { available: boolean; reason: string };
+    assert.equal(arenaOffBody.available, false);
+    assert.equal(arenaOffBody.reason, 'not_configured');
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('proxies live Argument Arena stats and public profiles with graceful fallback', async () => {
+  const { createServer } = await import('node:http');
+  const directory = temporaryDirectory('academy-arena-');
+  const distDirectory = join(directory, 'dist');
+  mkdirSync(distDirectory, { recursive: true });
+  writeFileSync(join(distDirectory, 'index.html'), '<!doctype html><div id="root"></div>');
+  const upstream = createServer((req, res) => {
+    if (req.url === '/api/arena/stats') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        organization: 'https://github.com/klever-lab',
+        academy: 'https://academy.klever.lol',
+        repository: 'https://github.com/klever-lab/argument-arena',
+        ready: true,
+        updated_at: 1700000000,
+        counts: { total: 4, lfg: 1, active: 1, paused: 0, judging: 0, closed: 2, rated: 2, chess_clock: 1 },
+        leaderboard: [{ rank: 1, user: '1001', display_name: 'Alice', rating: 1016, wins: 2, losses: 0, draws: 0, forfeits: 0, matches: 2 }],
+        recent_matches: [],
+      }));
+      return;
+    }
+    if (req.url === '/api/arena/profiles/1001') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ user: '1001', display_name: 'Alice', profile_visibility: 'private', statistics: { wins: 2, losses: 0, draws: 0, forfeits: 0, cancelled: 0, inconclusive: 0 }, matches: [], profile: null }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  const upstreamPort = (upstream.address() as { port: number }).port;
+  const db = seededDatabase(directory);
+  const server = createAcademyServer(db, distDirectory, `http://127.0.0.1:${upstreamPort}`);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const statsRes = await fetch(`http://127.0.0.1:${port}/api/arena/stats`);
+    assert.equal(statsRes.status, 200);
+    const stats = await statsRes.json() as { available: boolean; counts: { total: number }; leaderboard: { display_name: string }[] };
+    assert.equal(stats.available, true);
+    assert.equal(stats.counts.total, 4);
+    assert.equal(stats.leaderboard[0].display_name, 'Alice');
+
+    const profileRes = await fetch(`http://127.0.0.1:${port}/api/arena/profiles/1001`);
+    assert.equal(profileRes.status, 200);
+    assert.equal((await profileRes.json() as { profile_visibility: string }).profile_visibility, 'private');
+
+    const badProfile = await fetch(`http://127.0.0.1:${port}/api/arena/profiles/invalid`);
+    assert.equal(badProfile.status, 400);
+
+    await new Promise<void>(resolve => upstream.close(() => resolve()));
+    const offlineRes = await fetch(`http://127.0.0.1:${port}/api/arena/stats`);
+    assert.equal(offlineRes.status, 200);
+    const offline = await offlineRes.json() as { available: boolean; reason: string };
+    assert.equal(offline.available, false);
+    assert.equal(offline.reason, 'unavailable');
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     db.close();

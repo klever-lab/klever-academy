@@ -349,7 +349,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 2px; }
   .brand { font-size: 15px; }
   .brand-mark { width: 27px; height: 27px; }
   .utility-divider { display: none; }
-  .main-nav { order: 3; width: 100%; border: 0; padding: 0; gap: 7px; }
+  .main-nav { order: 3; width: 100%; border: 0; padding: 0; gap: 7px; overflow-x: auto; scrollbar-width: none; }
   .main-nav a { padding: 12px 10px; border-radius: 4px 4px 0 0; font-size: 13px; }
   main { padding: 24px 18px; }
   h1 { font-size: 21px; }
@@ -465,3 +465,13 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 2px; }
 .column-drag-preview .collection-table th:first-child, .column-drag-preview .collection-table td:first-child { position: static; background: var(--canvas); }
 .column-drag-layer .column-drag-heading { z-index: 1; }
 .column-drag-preview[data-lifted] .collection-table th, .column-drag-preview[data-lifted] .collection-table td { background: var(--surface); }
+
+.arena-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.arena-metric { display: grid; gap: 4px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.arena-metric-label { color: var(--muted); font-size: 12px; }
+.arena-metric strong { color: var(--ink-strong); font-size: 20px; font-weight: 500; }
+.table-wrap { overflow-x: auto; }
+.arena-table { width: 100%; border-collapse: collapse; }
+.arena-table th, .arena-table td { padding: 10px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.arena-table th { color: var(--muted); font-size: 12px; font-weight: 500; border-bottom-color: var(--line); }
+.arena-table tbody tr:hover { background: var(--surface); }

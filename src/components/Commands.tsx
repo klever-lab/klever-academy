@@ -54,6 +54,7 @@ export function KeyboardShortcuts({ onClose, returnFocus }: { onClose: () => voi
     { label: 'Jump to a page', alternatives: [['Alt', 'J']] },
     { label: 'Resources', alternatives: [['Alt', '1']] },
     { label: 'Practice', alternatives: [['Alt', '2']] },
+    { label: 'Argument Arena', alternatives: [['Alt', '3']] },
     { label: 'Search this collection', alternatives: [['/']] },
     { label: 'Select previous / next row', alternatives: [['↑'], ['↓']] },
     { label: 'First / last row', alternatives: [['Home'], ['End']] },
