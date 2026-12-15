@@ -16,7 +16,7 @@ Run `./catalog` from the repository root using Python 3 on Linux or macOS and th
 ./catalog sync-taxonomy
 ```
 
-**Add** accepts a title, ISBN, or URL, plus any progress you explicitly report on that line. It researches each item with OpenCode Go using DeepSeek V4.1 Flash at maximum reasoning effort, looks up OpenAlex topic IDs and keyword slugs, verifies every ID against live `https://api.openalex.org`, and hydrates canonical names and `Subfield → Field → Domain` hierarchy into `taxonomy`. Any unverified ID rejects the whole batch. It reports duplicates and unresolved items and prints elapsed time every 15 seconds while waiting. For first-time setup, run `opencode`, enter `/connect`, and select OpenCode Go. [Go setup](https://opencode.ai/docs/console/go/)
+**Add** accepts a title, ISBN, or URL, plus any progress you explicitly report on that line. It researches each item with Antigravity (`agy`) using Gemini 4 Hydrogen (XHigh), looks up OpenAlex topic IDs and keyword slugs, verifies every ID against live `https://api.openalex.org`, and hydrates canonical names and `Subfield → Field → Domain` hierarchy into `taxonomy`. Any unverified ID rejects the whole batch. It reports duplicates and unresolved items and prints elapsed time every 15 seconds while waiting. For first-time setup, run `agy login`.
 
 **Complete** matches existing resources locally by ID, full title (case-insensitive), ISBN-13, or exact resource URL. It sets status to `completed`, progress to 100, and updates the modification time. Already-completed entries are skipped. An unknown or ambiguous input stops the whole batch before saving. Published completions count toward tier prerequisites.
 
