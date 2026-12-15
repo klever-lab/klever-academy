@@ -6,6 +6,7 @@
 - [Publishing](publishing.md) — Updating the public portfolio, CI images, and Guaranine deployment.
 - [Design handoff](design-handoff.md) — No-code visual editing workflow (VisBug + DevTools) and LLM handoff format.
 - [Quiz generation](quiz-generation.md) — Source reliability audit, offline generation pipeline, schema, review flow, and transient UI design.
+- [Catalog review](catalog-review.md) — Comparative review of four public self-study catalogs against KLEVER Academy's design and rules.
 
 _Generated from commit `b8a0eb6` on 2026-11-18._
 
