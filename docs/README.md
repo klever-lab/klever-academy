@@ -4,6 +4,7 @@
 - [Interface](interface.md) — The two collections, shared table controls, and detail panels.
 - [Development](development.md) — Local Node + SQLite setup, npm scripts, and Chromium tests.
 - [Publishing](publishing.md) — Updating the public portfolio, CI images, and Guaranine deployment.
+- [Design handoff](design-handoff.md) — No-code visual editing workflow (VisBug + DevTools) and LLM handoff format.
 
 _Generated from commit `b8a0eb6` on 2026-11-18._
 
