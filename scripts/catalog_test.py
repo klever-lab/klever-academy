@@ -96,17 +96,23 @@ class ResearchSubprocessTests(unittest.TestCase):
         self.assertEqual(observed["stdin"], subprocess.DEVNULL)
         self.assertTrue(observed["brief_exists"])
         self.assertIn("Kian's inputs:\n[\"Foo\"]", observed["brief_text"])
+        self.assertIn("title/name", observed["brief_text"])
+        self.assertIn("publisher/catalog summary", observed["brief_text"])
+        self.assertIn("table of contents / syllabus / episode list", observed["brief_text"])
+        self.assertIn("prerequisiteTopics", observed["brief_text"])
+        self.assertIn('Keep description empty ("")', observed["brief_text"])
         self.assertNotIn("opencode", observed["brief_text"].lower())
         self.assertNotIn("webfetch", observed["brief_text"].lower())
         cmd = observed["command"]
         self.assertEqual(cmd[0], "agy")
-        self.assertIn("gemini-4-hydrogen-xhigh", cmd)
-        self.assertIn("xhigh", cmd)
+        self.assertIn("gemini-4-hydrogen-high", cmd)
+        self.assertIn("high", cmd)
         self.assertIn("--disable-slash-commands", cmd)
         self.assertIn("--dangerously-skip-permissions", cmd)
         self.assertIn("--output-format", cmd)
         self.assertNotIn("--sandbox", cmd)
         self.assertIn("Antigravity", stderr.getvalue())
+        self.assertIn("high effort", stderr.getvalue())
 
     def test_research_heartbeat_and_timeout_guard(self):
         library = {"taxonomy": {}, "disciplines": {}, "resources": []}
@@ -143,6 +149,78 @@ class ResearchSubprocessTests(unittest.TestCase):
 
         self.assertTrue(observed["killed"])
         self.assertIn("Waiting for Antigravity", stderr.getvalue())
+
+
+class HydrateTaxonomyTests(unittest.TestCase):
+    @staticmethod
+    def _topic_payload(topic_id, name, subfield_id, subfield_name, field_id, field_name, domain_id, domain_name):
+        return {
+            "id": f"https://openalex.org/{topic_id}",
+            "display_name": name,
+            "subfield": {"id": f"https://openalex.org/subfields/{subfield_id}", "display_name": subfield_name},
+            "field": {"id": f"https://openalex.org/fields/{field_id}", "display_name": field_name},
+            "domain": {"id": f"https://openalex.org/domains/{domain_id}", "display_name": domain_name},
+        }
+
+    def test_hydrates_taught_and_prerequisite_topics(self):
+        payloads = {
+            ("topics", "T10214"): self._topic_payload(
+                "T10214", "Psychotherapy Techniques and Applications",
+                "3203", "Clinical Psychology", "32", "Psychology", "2", "Social Sciences",
+            ),
+            ("topics", "T10136"): self._topic_payload(
+                "T10136", "Statistical Methods and Inference",
+                "2613", "Statistics and Probability", "26", "Mathematics", "3", "Physical Sciences",
+            ),
+            ("keywords", "psychotherapy"): {
+                "id": "https://openalex.org/keywords/psychotherapy",
+                "display_name": "psychotherapy",
+            },
+        }
+        resources = [{
+            "id": "great-psychotherapy-debate",
+            "topics": ["T10214"],
+            "prerequisiteTopics": ["T10136"],
+            "keywords": ["psychotherapy"],
+        }]
+        with mock.patch("catalog.fetch_openalex", side_effect=lambda kind, entity_id, _cache: payloads[(kind, entity_id)]):
+            taxonomy = catalog.hydrate_taxonomy(resources)
+
+        self.assertEqual(taxonomy["domains"], {"2": {"name": "Social Sciences"}, "3": {"name": "Physical Sciences"}})
+        self.assertEqual(taxonomy["fields"], {
+            "26": {"name": "Mathematics", "domainId": "3"},
+            "32": {"name": "Psychology", "domainId": "2"},
+        })
+        self.assertEqual(taxonomy["subfields"], {
+            "2613": {"name": "Statistics and Probability", "fieldId": "26"},
+            "3203": {"name": "Clinical Psychology", "fieldId": "32"},
+        })
+        self.assertEqual(taxonomy["topics"], {
+            "T10136": {"name": "Statistical Methods and Inference", "subfieldId": "2613"},
+            "T10214": {"name": "Psychotherapy Techniques and Applications", "subfieldId": "3203"},
+        })
+        self.assertEqual(taxonomy["keywords"], {"psychotherapy": {"name": "psychotherapy"}})
+
+    def test_rejects_missing_or_invalid_prerequisite_topics(self):
+        base = {"id": "sample", "topics": ["T10214"], "keywords": []}
+        with self.assertRaisesRegex(ValueError, "prerequisite topic IDs"):
+            catalog.hydrate_taxonomy([base])
+
+        for bad in (None, "T10136", [123]):
+            with self.assertRaisesRegex(ValueError, "prerequisite topic IDs"):
+                catalog.hydrate_taxonomy([{**base, "prerequisiteTopics": bad}])
+
+        with mock.patch("catalog.fetch_openalex", side_effect=catalog.fetch_openalex) as _:
+            # Format validation in fetch_openalex rejects invalid OpenAlex topic IDs before network access.
+            with mock.patch("catalog.urllib.request.urlopen") as urlopen_mock:
+                urlopen_mock.return_value.__enter__.return_value.read.return_value = json.dumps(
+                    self._topic_payload(
+                        "T10214", "Psychotherapy Techniques and Applications",
+                        "3203", "Clinical Psychology", "32", "Psychology", "2", "Social Sciences",
+                    )
+                ).encode("utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid OpenAlex topic ID format"):
+                    catalog.hydrate_taxonomy([{**base, "prerequisiteTopics": ["bad-topic"]}])
 
 
 if __name__ == "__main__":

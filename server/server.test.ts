@@ -45,6 +45,7 @@ test('creates the normalized OpenAlex schema, WAL mode, foreign keys, and busy t
       'practice',
       'resource_areas',
       'resource_keywords',
+      'resource_prerequisite_topics',
       'resource_topics',
       'resources',
     ]);
@@ -71,6 +72,8 @@ test('enforces foreign keys for OpenAlex hierarchy, resource links, and related 
     assert.throws(() => db.prepare('INSERT INTO disciplines (field_id, position) VALUES (?, ?)').run('999', 99));
     assert.throws(() => db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run('no-such-resource', topicId, 0));
     assert.throws(() => db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run(resourceId, 'T99999', 99));
+    assert.throws(() => db.prepare('INSERT INTO resource_prerequisite_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run('no-such-resource', topicId, 0));
+    assert.throws(() => db.prepare('INSERT INTO resource_prerequisite_topics (resource_id, topic_id, position) VALUES (?, ?, ?)').run(resourceId, 'T99999', 99));
     assert.throws(() => db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)').run('no-such-resource', keywordId, 0));
     assert.throws(() => db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)').run(resourceId, 'missing-slug', 99));
 
@@ -102,6 +105,12 @@ test('derives unique subfields, fields, and domains in primary-first order via S
       domains: ['2', '3'],
       fields: ['32', '26'],
       subfields: ['3205', '2613'],
+    });
+    // great-psychotherapy-debate teaches T10214 (SF 3203, F 32, D 2); its prerequisiteTopics (T10206, T10136, T10853) stay excluded
+    assert.deepEqual(readDerivedResourceTaxonomy(db, 'great-psychotherapy-debate'), {
+      domains: ['2'],
+      fields: ['32'],
+      subfields: ['3203'],
     });
   } finally {
     db.close();
@@ -153,6 +162,16 @@ test('invalid learning data fails without changing an existing database', () => 
     const firstTopic = Object.keys(brokenChain.taxonomy.topics)[0];
     brokenChain.taxonomy.topics[firstTopic].subfieldId = '999999';
     assert.throws(() => syncLibrary(db, brokenChain), /Invalid OpenAlex topic/);
+    assert.deepEqual(readLibrary(db), before);
+
+    const missingPrereq = structuredClone(fixture);
+    delete (missingPrereq.resources[0] as unknown as Record<string, unknown>).prerequisiteTopics;
+    assert.throws(() => syncLibrary(db, missingPrereq), /Invalid resources/);
+    assert.deepEqual(readLibrary(db), before);
+
+    const unknownPrereq = structuredClone(fixture);
+    unknownPrereq.resources[0].prerequisiteTopics = ['T99999999'];
+    assert.throws(() => syncLibrary(db, unknownPrereq), /Invalid resources/);
     assert.deepEqual(readLibrary(db), before);
   } finally {
     db.close();

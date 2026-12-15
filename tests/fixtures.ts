@@ -8,6 +8,7 @@ export const testTaxonomy: Taxonomy = {
     '4': { name: 'Health Sciences' },
   },
   fields: {
+    '13': { name: 'Biochemistry, Genetics and Molecular Biology', domainId: '1' },
     '17': { name: 'Computer Science', domainId: '3' },
     '26': { name: 'Mathematics', domainId: '3' },
     '27': { name: 'Medicine', domainId: '4' },
@@ -15,6 +16,7 @@ export const testTaxonomy: Taxonomy = {
     '32': { name: 'Psychology', domainId: '2' },
   },
   subfields: {
+    '1312': { name: 'Molecular Biology', fieldId: '13' },
     '1702': { name: 'Artificial Intelligence', fieldId: '17' },
     '2604': { name: 'Applied Mathematics', fieldId: '26' },
     '2737': { name: 'Physiology (medical)', fieldId: '27' },
@@ -31,6 +33,7 @@ export const testTaxonomy: Taxonomy = {
     T10005: { name: 'Neural and Behavioral Studies', subfieldId: '2805' },
     T10006: { name: 'Psychotherapy Techniques', subfieldId: '3203' },
     T10007: { name: 'Exercise Physiology', subfieldId: '2737' },
+    T10008: { name: 'Molecular Biology and Genetics', subfieldId: '1312' },
   },
   keywords: {
     'linear-algebra': { name: 'linear algebra' },

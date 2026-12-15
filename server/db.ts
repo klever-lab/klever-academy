@@ -109,6 +109,14 @@ export function createSchema(db: DatabaseSync): void {
       UNIQUE (resource_id, position)
     );
 
+    CREATE TABLE IF NOT EXISTS resource_prerequisite_topics (
+      resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+      topic_id TEXT NOT NULL REFERENCES openalex_topics(id),
+      position INTEGER NOT NULL,
+      PRIMARY KEY (resource_id, topic_id),
+      UNIQUE (resource_id, position)
+    );
+
     CREATE TABLE IF NOT EXISTS resource_keywords (
       resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
       keyword_id TEXT NOT NULL REFERENCES openalex_keywords(id),
@@ -149,6 +157,7 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
   db.exec('DELETE FROM practice');
   db.exec('DELETE FROM resource_areas');
   db.exec('DELETE FROM resource_keywords');
+  db.exec('DELETE FROM resource_prerequisite_topics');
   db.exec('DELETE FROM resource_topics');
   db.exec('DELETE FROM resources');
   db.exec('DELETE FROM discipline_areas');
@@ -196,6 +205,7 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertTopicLink = db.prepare('INSERT INTO resource_topics (resource_id, topic_id, position) VALUES (?, ?, ?)');
+  const insertPrerequisiteTopicLink = db.prepare('INSERT INTO resource_prerequisite_topics (resource_id, topic_id, position) VALUES (?, ?, ?)');
   const insertKeywordLink = db.prepare('INSERT INTO resource_keywords (resource_id, keyword_id, position) VALUES (?, ?, ?)');
   const insertResourceArea = db.prepare('INSERT INTO resource_areas (resource_id, area, position) VALUES (?, ?, ?)');
   library.resources.forEach((resource, position) => {
@@ -225,6 +235,7 @@ function writeLibrary(db: DatabaseSync, library: Library): void {
       position,
     );
     resource.topics.forEach((topicId, topicPosition) => insertTopicLink.run(resource.id, topicId, topicPosition));
+    resource.prerequisiteTopics.forEach((topicId, topicPosition) => insertPrerequisiteTopicLink.run(resource.id, topicId, topicPosition));
     resource.keywords.forEach((keywordId, keywordPosition) => insertKeywordLink.run(resource.id, keywordId, keywordPosition));
     (resource.areas ?? []).forEach((area, areaPosition) => insertResourceArea.run(resource.id, area, areaPosition));
   });
@@ -329,6 +340,16 @@ export function readLibrary(db: DatabaseSync): Library {
     WHERE rt.resource_id = ?
     ORDER BY rt.position
   `);
+  const prerequisiteTopicsStatement = db.prepare(`
+    SELECT rpt.topic_id
+    FROM resource_prerequisite_topics rpt
+    JOIN openalex_topics t ON t.id = rpt.topic_id
+    JOIN openalex_subfields s ON s.id = t.subfield_id
+    JOIN openalex_fields f ON f.id = s.field_id
+    JOIN openalex_domains d ON d.id = f.domain_id
+    WHERE rpt.resource_id = ?
+    ORDER BY rpt.position
+  `);
   const keywordsStatement = db.prepare(`
     SELECT rk.keyword_id
     FROM resource_keywords rk
@@ -362,6 +383,7 @@ export function readLibrary(db: DatabaseSync): Library {
       format: row.format as Resource['format'],
       tier: row.tier as Resource['tier'],
       topics: (topicsStatement.all(row.id) as unknown as { topic_id: string }[]).map(topic => topic.topic_id),
+      prerequisiteTopics: (prerequisiteTopicsStatement.all(row.id) as unknown as { topic_id: string }[]).map(topic => topic.topic_id),
       keywords: (keywordsStatement.all(row.id) as unknown as { keyword_id: string }[]).map(keyword => keyword.keyword_id),
       ...(row.overview === null ? {} : { overview: row.overview === 1 }),
       ...(areas.length === 0 ? {} : { areas }),

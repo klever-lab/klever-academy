@@ -20,6 +20,14 @@
         "name": "Agricultural and Biological Sciences",
         "domainId": "1"
       },
+      "13": {
+        "name": "Biochemistry, Genetics and Molecular Biology",
+        "domainId": "1"
+      },
+      "18": {
+        "name": "Decision Sciences",
+        "domainId": "2"
+      },
       "26": {
         "name": "Mathematics",
         "domainId": "3"
@@ -35,6 +43,10 @@
       "32": {
         "name": "Psychology",
         "domainId": "2"
+      },
+      "36": {
+        "name": "Health Professions",
+        "domainId": "4"
       }
     },
     "subfields": {
@@ -42,9 +54,25 @@
         "name": "Ecology, Evolution, Behavior and Systematics",
         "fieldId": "11"
       },
+      "1311": {
+        "name": "Genetics",
+        "fieldId": "13"
+      },
+      "1312": {
+        "name": "Molecular Biology",
+        "fieldId": "13"
+      },
+      "1804": {
+        "name": "Statistics, Probability and Uncertainty",
+        "fieldId": "18"
+      },
       "2613": {
         "name": "Statistics and Probability",
         "fieldId": "26"
+      },
+      "2702": {
+        "name": "Anatomy",
+        "fieldId": "27"
       },
       "2713": {
         "name": "Epidemiology",
@@ -77,6 +105,10 @@
       "3207": {
         "name": "Social Psychology",
         "fieldId": "32"
+      },
+      "3600": {
+        "name": "General Health Professions",
+        "fieldId": "36"
       }
     },
     "topics": {
@@ -96,17 +128,37 @@
         "name": "Animal Behavior and Reproduction",
         "subfieldId": "1105"
       },
+      "T10206": {
+        "name": "Meta-analysis and systematic reviews",
+        "subfieldId": "1804"
+      },
       "T10214": {
         "name": "Psychotherapy Techniques and Applications",
         "subfieldId": "3203"
+      },
+      "T10268": {
+        "name": "Developmental Biology and Gene Regulation",
+        "subfieldId": "1312"
+      },
+      "T10301": {
+        "name": "Mitochondrial Function and Pathology",
+        "subfieldId": "1312"
       },
       "T10316": {
         "name": "Sleep and related disorders",
         "subfieldId": "3205"
       },
+      "T10441": {
+        "name": "Muscle Physiology and Disorders",
+        "subfieldId": "1312"
+      },
       "T10529": {
         "name": "Stress Responses and Cortisol",
         "subfieldId": "2802"
+      },
+      "T10827": {
+        "name": "Patient-Provider Communication in Healthcare",
+        "subfieldId": "3600"
       },
       "T10853": {
         "name": "Anxiety, Depression, Psychometrics, Treatment, Cognitive Processes",
@@ -128,9 +180,21 @@
         "name": "Exercise and Physiological Responses",
         "subfieldId": "2737"
       },
+      "T11764": {
+        "name": "Evolution and Genetic Dynamics",
+        "subfieldId": "1311"
+      },
       "T12313": {
         "name": "Emotions and Moral Behavior",
         "subfieldId": "3207"
+      },
+      "T12844": {
+        "name": "Psychology and Mental Health",
+        "subfieldId": "3203"
+      },
+      "T14134": {
+        "name": "Classical Anatomy and Histology",
+        "subfieldId": "2702"
       }
     },
     "keywords": {
@@ -257,6 +321,10 @@
         "T10174",
         "T10056"
       ],
+      "prerequisiteTopics": [
+        "T11764",
+        "T10268"
+      ],
       "keywords": [
         "stress-hormones",
         "neuroendocrinology",
@@ -284,6 +352,7 @@
       "topics": [
         "T10853"
       ],
+      "prerequisiteTopics": [],
       "keywords": [
         "cognitive-behavioral-therapy",
         "depression",
@@ -316,6 +385,7 @@
       "topics": [
         "T12313"
       ],
+      "prerequisiteTopics": [],
       "keywords": [
         "anger",
         "anger-management",
@@ -348,6 +418,7 @@
         "T10316",
         "T10985"
       ],
+      "prerequisiteTopics": [],
       "keywords": [
         "sleep-deprivation",
         "sleep-duration",
@@ -377,6 +448,7 @@
         "T10316",
         "T10136"
       ],
+      "prerequisiteTopics": [],
       "keywords": [
         "sleep-deprivation",
         "statistical-inference",
@@ -404,6 +476,11 @@
       "tier": 3,
       "topics": [
         "T10214"
+      ],
+      "prerequisiteTopics": [
+        "T10206",
+        "T10136",
+        "T10853"
       ],
       "keywords": [
         "psychotherapy",
@@ -441,6 +518,10 @@
         "T11295",
         "T10043"
       ],
+      "prerequisiteTopics": [
+        "T12844",
+        "T10827"
+      ],
       "keywords": [
         "motivational-interviewing",
         "behavior-change",
@@ -476,6 +557,11 @@
       "topics": [
         "T11209",
         "T11585"
+      ],
+      "prerequisiteTopics": [
+        "T14134",
+        "T10441",
+        "T10301"
       ],
       "keywords": [
         "exercise-physiology",

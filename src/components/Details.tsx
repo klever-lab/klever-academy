@@ -18,6 +18,7 @@ export function ResourceDetails({ resource, resources, taxonomy, disciplines, pr
   const fieldName = taxonomy.fields[fieldId].name;
   const disciplineAreas = disciplines[fieldId];
   const lineages = resource.topics.map(topicId => topicLineage(topicId, taxonomy));
+  const prerequisiteLineages = resource.prerequisiteTopics.map(topicId => topicLineage(topicId, taxonomy));
   const checks = prerequisiteChecks(resource, resources, taxonomy);
   return <Dialog title="Resource details" onClose={onClose} drawer><div className="dialog-body detail-body">
     <div className="detail-identity"><ResourceMark format={resource.format} domainId={lineages[0].domainId} large /><div className="eyebrow">{resource.format}<span>·</span><span>{fieldName}</span><span className="tier-tag"><Tier value={resource.tier} /></span></div></div>
@@ -34,14 +35,28 @@ export function ResourceDetails({ resource, resources, taxonomy, disciplines, pr
     {resource.description && <p className="detail-description">{resource.description}</p>}
     {safeUrl(resource.url) && <><div className="detail-actions"><a className="button primary" href={safeUrl(resource.url)} target="_blank" rel="noopener noreferrer">Open resource<ArrowUpRight size={16} /></a></div><span className="source-host"><ExternalLink size={12} />{sourceHost(resource.url)}</span></>}
     <section className="detail-section">
-      <div className="detail-section-heading"><h3>Topics</h3></div>
-      <ul className="topic-lineage-list" aria-label="Topics">
+      <div className="detail-section-heading"><h3>Topics taught</h3></div>
+      <ul className="topic-lineage-list" aria-label="Topics taught">
         {lineages.map(lineage => (
           <li key={lineage.topicId}>
             {lineage.domainName} › {lineage.fieldName} › {lineage.subfieldName} › <strong>{lineage.topicName}</strong>
           </li>
         ))}
       </ul>
+    </section>
+    <section className="detail-section">
+      <div className="detail-section-heading"><h3>Prerequisite topics</h3></div>
+      {prerequisiteLineages.length > 0 ? (
+        <ul className="topic-lineage-list" aria-label="Prerequisite topics">
+          {prerequisiteLineages.map(lineage => (
+            <li key={lineage.topicId}>
+              {lineage.domainName} › {lineage.fieldName} › {lineage.subfieldName} › <strong>{lineage.topicName}</strong>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">None</p>
+      )}
     </section>
     {resource.keywords.length > 0 && <section className="detail-section">
       <div className="detail-section-heading"><h3>Keywords</h3></div>

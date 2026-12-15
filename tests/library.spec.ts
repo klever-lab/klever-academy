@@ -29,6 +29,7 @@ const fixture: Library = {
       format: 'YouTube playlist',
       tier: 3,
       topics: ['T10001', 'T10005'],
+      prerequisiteTopics: ['T10008'],
       keywords: ['linear-algebra', 'neuroscience'],
       url: 'https://example.com/vectors',
       description: 'A visual introduction.',
@@ -45,6 +46,7 @@ const fixture: Library = {
       format: 'Course',
       tier: 2,
       topics: ['T10002'],
+      prerequisiteTopics: ['T10001'],
       keywords: ['programming', 'neuroscience'],
       url: 'https://example.com/python',
       description: '',
@@ -61,6 +63,7 @@ const fixture: Library = {
       format: 'Book',
       tier: 1,
       topics: ['T10003'],
+      prerequisiteTopics: [],
       keywords: [],
       url: '',
       description: '',
@@ -313,6 +316,17 @@ test('five-level OpenAlex filters narrow descendants, allow direct deeper filter
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody')).toContainText('Vectors and transformations');
 
+  // Prerequisite-only topics and their parent fields/subfields do not appear in taught quick filters
+  await page.getByRole('combobox', { name: 'Filter by field', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Filter by field', exact: true })).not.toContainText('Biochemistry, Genetics and Molecular Biology');
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: 'Filter by subfield', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Filter by subfield', exact: true })).not.toContainText('Molecular Biology');
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: 'Filter by topic', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Filter by topic', exact: true })).not.toContainText('Molecular Biology and Genetics');
+  await page.keyboard.press('Escape');
+
   // Selecting an incompatible Domain clears descendant Topic selection; compatible Domain preserves or narrows Field options
   await chooseOption(page, 'Filter by domain', 'Social Sciences');
   await expect(page.getByRole('combobox', { name: 'Filter by topic', exact: true })).toHaveValue('All topics');
@@ -369,7 +383,9 @@ test('resources needing prerequisites are separate from resources ready to learn
   await expect(page.getByRole('dialog').getByText('Prerequisites needed', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('progressbar')).toHaveAttribute('value', '0');
   await expect(page.getByRole('dialog')).toContainText('Tier I overview of Psychology');
-  await expect(page.getByRole('dialog').getByRole('list', { name: 'Topics', exact: true })).toContainText('Social Sciences › Psychology › Experimental and Cognitive Psychology › Cognitive Processes and Writing');
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Topics taught', exact: true })).toContainText('Social Sciences › Psychology › Experimental and Cognitive Psychology › Cognitive Processes and Writing');
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Prerequisite topics', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog').locator('section', { has: page.getByRole('heading', { name: 'Prerequisite topics', exact: true }) })).toContainText('None');
   await expect(page.getByRole('dialog').getByRole('list', { name: 'Keywords', exact: true })).toHaveCount(0);
   data.resources.push(...['first', 'second'].map((id): Resource => ({
     ...data.resources[2], id, tier: 1, overview: id === 'first', status: 'completed', progress: 100,
@@ -534,9 +550,12 @@ test('details show topic lineage, keywords, read-only progress, notes, and relat
   await useFixture(page);
   await page.getByRole('button', { name: 'Details for Vectors and transformations' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('list', { name: 'Topics', exact: true }).getByRole('listitem')).toHaveText([
+  await expect(dialog.getByRole('list', { name: 'Topics taught', exact: true }).getByRole('listitem')).toHaveText([
     'Physical Sciences › Mathematics › Applied Mathematics › Linear Algebra and Matrix Analysis',
     'Life Sciences › Neuroscience › Cognitive Neuroscience › Neural and Behavioral Studies',
+  ]);
+  await expect(dialog.getByRole('list', { name: 'Prerequisite topics', exact: true }).getByRole('listitem')).toHaveText([
+    'Life Sciences › Biochemistry, Genetics and Molecular Biology › Molecular Biology › Molecular Biology and Genetics',
   ]);
   await expect(dialog.getByRole('list', { name: 'Keywords', exact: true }).getByRole('listitem')).toHaveText(['linear algebra', 'neuroscience']);
   await expect(dialog).toContainText('Linear transformations preserve addition and scaling.');
@@ -579,6 +598,10 @@ test('Help appears beneath View source and opens the current collection guide wi
     await help.click();
     const dialog = page.getByRole('dialog', { name: title, exact: true });
     await expect(dialog).toBeVisible();
+    if (path === 'resources') {
+      await expect(dialog).toContainText('topics taught');
+      await expect(dialog).toContainText('prerequisite topics');
+    }
     await expect(dialog.getByRole('link', { name: 'KLEVER', exact: true })).toHaveAttribute('href', 'https://github.com/klever-lab');
     await page.keyboard.press('Escape');
     await expect(help).toBeFocused();
@@ -742,6 +765,12 @@ test('resources require OpenAlex topic lists and reject legacy subjects', () => 
   for (const topics of [undefined, null, 'T10001', [], [''], ['10001'], ['T10001', 'T10001'], ['T99999']]) {
     const invalid = { ...data, resources: [{ ...data.resources[0], topics }, ...data.resources.slice(1)] };
     expect(() => validateLibrary(invalid), `Reject ${JSON.stringify(topics)}`).toThrow('Invalid resources');
+  }
+  data.resources[0].prerequisiteTopics = [];
+  expect(validateLibrary(data).resources[0].prerequisiteTopics).toEqual([]);
+  for (const prerequisiteTopics of [undefined, null, 'T10001', [''], ['10001'], ['T10001', 'T10001'], ['T99999']]) {
+    const invalid = { ...data, resources: [{ ...data.resources[0], prerequisiteTopics }, ...data.resources.slice(1)] };
+    expect(() => validateLibrary(invalid), `Reject prerequisiteTopics ${JSON.stringify(prerequisiteTopics)}`).toThrow('Invalid resources');
   }
   for (const keywords of [undefined, null, 'linear-algebra', ['Linear Algebra'], ['linear-algebra', 'linear-algebra'], ['unknown-slug']]) {
     const invalid = { ...data, resources: [{ ...data.resources[0], keywords }, ...data.resources.slice(1)] };

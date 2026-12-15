@@ -62,6 +62,7 @@ export interface Resource {
   format: ResourceFormat;
   tier: ResourceTier;
   topics: string[];
+  prerequisiteTopics: string[];
   keywords: string[];
   overview?: boolean;
   areas?: string[];
@@ -308,6 +309,8 @@ export function validateLibrary(data: unknown): Library {
     hasStrings(resource, ['id', 'title', 'creator', 'description', 'notes']) && resource.id && resource.title &&
     validUniqueIds(resource.topics, openAlexIdPatterns.topic, false) &&
     resource.topics.every(topicId => Object.hasOwn(taxonomy.topics, topicId)) &&
+    validUniqueIds(resource.prerequisiteTopics, openAlexIdPatterns.topic, true) &&
+    resource.prerequisiteTopics.every(topicId => Object.hasOwn(taxonomy.topics, topicId)) &&
     validUniqueIds(resource.keywords, openAlexIdPatterns.keyword, true) &&
     resource.keywords.every(keywordId => Object.hasOwn(taxonomy.keywords, keywordId)) &&
     validDates(resource) &&
