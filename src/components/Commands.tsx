@@ -63,6 +63,7 @@ export function KeyboardShortcuts({ onClose, returnFocus }: { onClose: () => voi
     { label: 'Resize focused column', alternatives: [['←'], ['→']] },
     { label: 'Reset focused column width', alternatives: [['Home']] },
     { label: 'Toggle theme', alternatives: [['Alt', 'Shift', 'T']] },
+    { label: 'Help', alternatives: [['?']] },
     { label: 'Keyboard shortcuts', alternatives: [['Alt', '/']] },
     { label: 'Close dialog', alternatives: [['Esc']] },
   ];

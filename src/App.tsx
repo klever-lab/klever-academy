@@ -168,11 +168,12 @@ function Academy({ library }: { library: LibraryData }) {
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       const inCommands = modal?.type === 'commands';
-      if (event.defaultPrevented || event.isComposing || (modal && !inCommands)) return;
+      const hasOpenDialog = Boolean(modal || document.querySelector('dialog[open]'));
+      if (event.defaultPrevented || event.isComposing || (hasOpenDialog && !inCommands)) return;
       if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') || (event.ctrlKey && event.code === 'Space')) {
         event.preventDefault(); setModal({ type: 'commands', mode: 'commands' }); return;
       }
-      if (!inCommands && event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (!inCommands && event.target instanceof HTMLElement && (event.target.isContentEditable || Boolean(event.target.closest('input, textarea, select, [contenteditable]')))) return;
       if (event.altKey && !event.ctrlKey && !event.metaKey) {
         if (!event.shiftKey && event.code === 'KeyJ') { event.preventDefault(); setModal({ type: 'commands', mode: 'pages' }); }
         else if (!event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3')) {
@@ -180,7 +181,10 @@ function Academy({ library }: { library: LibraryData }) {
           window.location.hash = event.code === 'Digit1' ? '/resources' : event.code === 'Digit2' ? '/practice' : '/arena';
         } else if (event.shiftKey && event.code === 'KeyT') { event.preventDefault(); setModal(null); toggleTheme(); }
         else if (!event.shiftKey && event.code === 'Slash') { event.preventDefault(); setModal({ type: 'shortcuts' }); }
-      } else if (!modal && event.key === '/' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); searchRef.current?.focus(); }
+      } else if (!hasOpenDialog && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key === '/') { event.preventDefault(); searchRef.current?.focus(); }
+        else if (event.key === '?') { event.preventDefault(); setModal({ type: 'info' }); }
+      }
     }
     window.addEventListener('keydown', shortcuts);
     return () => window.removeEventListener('keydown', shortcuts);
@@ -308,6 +312,7 @@ function Academy({ library }: { library: LibraryData }) {
   const statuses = isResources ? [['all', 'All resources'], ['learning', 'In progress'], ['planned', 'To learn'], ['prerequisites', 'Prerequisites needed'], ['completed', 'Completed']] : [['all', 'All practice'], ['draft', 'Drafts'], ['finished', 'Finished']];
   const commands: Command[] = [
     { label: 'Search this collection', keys: ['/'], run: () => searchRef.current?.focus() },
+    { label: 'Help', keys: ['?'], run: () => setModal({ type: 'info' }) },
     { label: 'Toggle theme', keys: ['Alt', 'Shift', 'T'], run: toggleTheme },
     { label: 'Keyboard shortcuts', keys: ['Alt', '/'], run: () => setModal({ type: 'shortcuts' }) },
   ];
@@ -328,14 +333,13 @@ function Academy({ library }: { library: LibraryData }) {
     <header className="topbar">
       <a href="#/resources" className="brand" aria-label="KLEVER Academy home"><svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 7v18M24 7 12 18m5-5 8 12" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg><span>KLEVER<span className="brand-secondary"> Academy</span></span></a>
       <nav aria-label="Main navigation" className="main-nav"><a href="#/resources" aria-current={isResources ? 'page' : undefined}><Library size={17} /><span>Resources</span></a><a href="#/practice" aria-current={page === 'practice' ? 'page' : undefined}><NotebookPen size={17} /><span>Practice</span>{library.practice.length > 0 && <span className="nav-count">{library.practice.length}</span>}</a><a href="#/arena" aria-current={isArena ? 'page' : undefined}><Swords size={17} /><span>Arena</span></a></nav>
-      <div className="topbar-utilities"><button ref={launcherRef} type="button" className="search-launcher" title="Open search and commands" aria-label="Open search and commands" aria-keyshortcuts="Control+k Meta+k Control+Space" aria-haspopup="dialog" aria-expanded={modal?.type === 'commands'} onClick={() => setModal({ type: 'commands', mode: 'commands' })}><Search size={15} aria-hidden="true" focusable="false" /></button><button type="button" className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => toggleTheme()}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><span className="utility-divider" /><a className="source-button" aria-label="View source" href={repositoryUrl} target="_blank" rel="noopener noreferrer"><Github size={16} /><span>View source</span><ArrowUpRight size={13} /></a></div>
+      <div className="topbar-utilities"><button ref={launcherRef} type="button" className="search-launcher" title="Open search and commands" aria-label="Open search and commands" aria-keyshortcuts="Control+k Meta+k Control+Space" aria-haspopup="dialog" aria-expanded={modal?.type === 'commands'} onClick={() => setModal({ type: 'commands', mode: 'commands' })}><Search size={15} aria-hidden="true" focusable="false" /></button><button type="button" className="help-button" aria-keyshortcuts="?" aria-haspopup="dialog" aria-expanded={modal?.type === 'info'} onClick={() => setModal({ type: 'info' })}><CircleHelp size={16} aria-hidden="true" focusable="false" /><span>Help</span></button><button type="button" className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => toggleTheme()}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><span className="utility-divider" /><a className="source-button" aria-label="View source" href={repositoryUrl} target="_blank" rel="noopener noreferrer"><Github size={16} /><span>View source</span><ArrowUpRight size={13} /></a></div>
     </header>
     <main id="main-content" className={`${page}-page`} tabIndex={-1}>
       <h1 className="sr-only">{isArena ? 'Argument Arena' : isResources ? 'Learning resources' : 'Practice'}</h1>
-      {isArena ? <ArenaView onHelp={() => setModal({ type: 'info' })} /> : <>
+      {isArena ? <ArenaView /> : <>
       <div className="collection-navigation">
         <div className="collection-tabs" role="group" aria-label={isResources ? 'Resource status filters' : 'Practice status filters'}>{statuses.map(([key, label]) => <button key={key} type="button" aria-pressed={filters.status === key} className={filters.status === key ? 'active' : ''} onClick={() => updateFilters({ status: key })}>{label}<span>{counts[key]}</span></button>)}</div>
-        <button type="button" className="button quiet help-button" aria-haspopup="dialog" aria-expanded={modal?.type === 'info'} onClick={() => setModal({ type: 'info' })}><CircleHelp size={16} aria-hidden="true" focusable="false" />Help</button>
       </div>
       <CollectionTable<LearningItem> key={collectionPage} label={isResources ? 'Resources' : 'Practice'} columns={isResources ? resourceDefinition : practiceDefinition} defaults={isResources ? defaultResourceColumns : defaultPracticeColumns} rows={candidates} allRows={collection} model={model} rowLabel={item => item.title} view={tableViews[collectionPage]} onViewChange={updateTable} onColumnFilter={updateColumnFilter} onResetFilters={clearFilters} hasFilters={hasFilters}
         onOpen={item => setModal({ type: 'creator' in item ? 'resource' : 'practice', id: item.id })}

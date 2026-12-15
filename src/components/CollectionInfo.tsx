@@ -2,6 +2,9 @@ import { BookOpen, ChartNoAxesColumnIncreasing, ChevronDown, Library, SlidersHor
 import { Dialog, Status } from './ui';
 import { completionTargets, resourceTiers } from '../model';
 
+const editingGuideUrl = 'https://github.com/klever-lab/klever-academy/blob/main/docs/learning-data.md';
+const publishingGuideUrl = 'https://github.com/klever-lab/klever-academy/blob/main/docs/publishing.md';
+
 export function CollectionInfo({ collection, onClose }: { collection: 'resources' | 'practice' | 'arena'; onClose: () => void }) {
   const isResources = collection === 'resources';
   const isArena = collection === 'arena';
@@ -15,8 +18,8 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
         <div className="guide-overview">
           <section>
             <h3><Library aria-hidden="true" />Browsing</h3>
-            <p>Find resources by status, OpenAlex taxonomy (domain, field, subfield, topic, or keyword), format, or tier. Selecting a domain, field, or subfield narrows deeper levels; keywords browse independently across the catalog.</p>
-            <p>Open a title for its description, notes, related practice, and a link to the original material.</p>
+            <p>Browse status tabs, press <kbd>/</kbd> to search, or narrow the table with quick <strong>Filters</strong> and column filters. Select a title—or move with <kbd>↑</kbd>/<kbd>↓</kbd> and press <kbd>Enter</kbd> or <kbd>Space</kbd>—to open its detail panel with descriptions, bibliographic details, topic lineage, tier readiness, notes, and related practice.</p>
+            <p>Quick <strong>Filters</strong> cover OpenAlex <strong>Domain</strong>, <strong>Field</strong>, <strong>Subfield</strong>, <strong>Topic</strong>, and <strong>Keyword</strong>, plus <strong>Format</strong> and Roman numeral <strong>Tier</strong> (I–V). Selecting a Domain, Field, or Subfield narrows deeper levels; Keywords browse independently across the catalog. Press <kbd>Alt+/</kbd> for all keyboard shortcuts.</p>
           </section>
           <section>
             <h3><BookOpen aria-hidden="true" />Learning progress</h3>
@@ -41,9 +44,9 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
       </div> : <>
         <p>Kian’s own essays, videos, projects, and notes, created while learning.</p>
         <h3>Browsing</h3>
-        <p>Search or filter by status, subject, and format. Select a piece of work to read it here or open its published link. Drafts are work in progress; finished pieces are marked Finished.</p>
+        <p>Browse status tabs, press <kbd>/</kbd> to search, or narrow by <strong>Subject</strong>, <strong>Format</strong>, and <strong>Related resource</strong> in quick <strong>Filters</strong> or column filters. Select a piece of work—or move with <kbd>↑</kbd>/<kbd>↓</kbd> and press <kbd>Enter</kbd> or <kbd>Space</kbd>—to open its detail panel and read it here or follow its published link. Press <kbd>Alt+/</kbd> for all keyboard shortcuts.</p>
         <h3>Related resources</h3>
-        <p>Practice can be linked to the learning material it builds on, or marked Independent. Use the resource filter to explore related work when practice is available.</p>
+        <p>Practice can be linked to the learning material it builds on, or marked Independent. Use the <strong>Related resource</strong> filter to explore related work when practice is available.</p>
       </>}
       {isResources && <section className="unlock-guide">
         <h3>Tier prerequisites</h3>
@@ -67,6 +70,7 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
         <summary><SlidersHorizontal size={16} aria-hidden="true" />Table controls<ChevronDown size={16} aria-hidden="true" /></summary>
         <TableHelp />
       </details> : <><h3>Table controls</h3><TableHelp /></>)}
+      {!isArena && <ReadOnlyGuide />}
       <p className="subsidiary-note">KLEVER Academy and <a href="https://github.com/klever-lab/argument-arena" target="_blank" rel="noopener noreferrer">Argument Arena</a> are subsidiaries of <a href="https://github.com/klever-lab" target="_blank" rel="noopener noreferrer">KLEVER</a>.</p>
     </div>
   </Dialog>;
@@ -74,8 +78,16 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
 
 function TableHelp() {
   return <div className="table-help">
-    <p><strong>Columns.</strong> Show or hide fields and reset the layout. Right-click a heading, touch and hold it, or focus it and press <kbd>Shift+F10</kbd> to open its options. Drag a heading or use Move left and Move right to reorder it. Drag its right edge to resize.</p>
-    <p><strong>Sort and filter.</strong> Select a heading to cycle through ascending, descending, and unsorted. Use column options to reorder sort priorities or include and exclude values. Active filters stay visible when a column is hidden.</p>
-    <p><strong>Export CSV.</strong> Download all matching rows with the visible columns in their current order. Table settings reset when you reload the page.</p>
+    <p><strong>Columns.</strong> Use <strong>Columns</strong> to show, hide, or reset fields. Right-click a heading, touch and hold it, or focus it and press <kbd>Shift+F10</kbd> for column options. Drag a heading or use <strong>Move left</strong> and <strong>Move right</strong> to reorder. Resize a column by dragging its right edge or pressing <kbd>←</kbd>/<kbd>→</kbd> on its resize handle (<kbd>Home</kbd> resets width).</p>
+    <p><strong>Sort and filter.</strong> Select a heading to cycle ascending, descending, and unsorted. Use column options (<kbd>Shift+F10</kbd>) to reorder sort priorities or set column filters (text, numeric comparisons, or include/exclude values). Active column filters stay editable as chips when a column is hidden.</p>
+    <p><strong>Export CSV &amp; shortcuts.</strong> Use <strong>Export CSV</strong> to download all matching rows in the visible column order. Press <kbd>Alt+/</kbd> for keyboard shortcuts or <kbd>Ctrl+K</kbd> (<kbd>⌘K</kbd>) for commands.</p>
   </div>;
+}
+
+function ReadOnlyGuide() {
+  return <section className="guide-readonly">
+    <h3>Read-only portfolio &amp; updating</h3>
+    <p>This public portfolio is read-only: visitor edits are disabled, and filters, table layout, and theme overrides reset when you reload the page.</p>
+    <p>To update catalog entries or deploy changes, follow the <a href={editingGuideUrl} target="_blank" rel="noopener noreferrer">Catalog editing guide</a> and <a href={publishingGuideUrl} target="_blank" rel="noopener noreferrer">Publishing guide</a>.</p>
+  </section>;
 }
