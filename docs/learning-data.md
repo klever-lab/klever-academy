@@ -16,11 +16,11 @@ Run `./catalog` from the repository root using Python 3 on Linux or macOS and th
 ./catalog sync-taxonomy
 ```
 
-**Add** accepts a title, ISBN, or URL, plus any progress you explicitly report on that line. It researches each item with Antigravity (`agy`) using Gemini 4 Hydrogen (XHigh), looks up OpenAlex topic IDs and keyword slugs, verifies every ID against live `https://api.openalex.org`, and hydrates canonical names and `Subfield → Field → Domain` hierarchy into `taxonomy`. Any unverified ID rejects the whole batch. It reports duplicates and unresolved items and prints elapsed time every 15 seconds while waiting. For first-time setup, run `agy login`.
+**Add** accepts a title, ISBN, or URL, plus any progress you explicitly report on that line. It researches each item with Antigravity (`agy`) using Gemini 4 Hydrogen (High)—checking the resource's title/name, publisher/catalog summary, and table of contents, syllabus, or episode list while keeping `description` empty—classifies taught `topics`, assumed background `prerequisiteTopics` (`[]` if none), and `keywords`, verifies every ID against live `https://api.openalex.org`, and hydrates canonical names and `Subfield → Field → Domain` hierarchy into `taxonomy`. Any unverified ID rejects the whole batch. It reports duplicates and unresolved items and prints elapsed time every 15 seconds while waiting. For first-time setup, run `agy login`.
 
 **Complete** matches existing resources locally by ID, full title (case-insensitive), ISBN-13, or exact resource URL. It sets status to `completed`, progress to 100, and updates the modification time. Already-completed entries are skipped. An unknown or ambiguous input stops the whole batch before saving. Published completions count toward tier prerequisites.
 
-**Verify** checks every OpenAlex topic ID, keyword slug, display name, and `Topic → Subfield → Field → Domain` parent chain in `data/library.json` against live `https://api.openalex.org`. **Sync-taxonomy** refreshes `taxonomy` in `data/library.json` from the live OpenAlex API for all referenced topics and keywords (supports `--dry-run`).
+**Verify** checks every taught and prerequisite OpenAlex topic ID, keyword slug, display name, and `Topic → Subfield → Field → Domain` parent chain in `data/library.json` against live `https://api.openalex.org`. **Sync-taxonomy** refreshes `taxonomy` in `data/library.json` from the live OpenAlex API for all referenced topics (`topics` and `prerequisiteTopics`) and `keywords` (supports `--dry-run`).
 
 `add` and `complete` accept several quoted arguments, piped input, or one resource per line pasted into the terminal and finished with Ctrl-D. Use `--dry-run` after the command name to preview. Start with a clean catalog to publish. The script validates the full catalog, commits changed entries together on `main`, runs the build and tests, then pushes to `origin`. Previews and batches with no changes skip publication.
 
@@ -34,7 +34,7 @@ The top-level `taxonomy` object stores verified OpenAlex entities referenced by 
 - `topics`: keyed by OpenAlex topic ID (`T\d+`), each with `{ "name": "...", "subfieldId": "..." }`.
 - `keywords`: keyed by OpenAlex keyword slug (`[a-z0-9]+(?:-[a-z0-9]+)*`), each with `{ "name": "..." }`.
 
-Each resource stores only `topics` and `keywords`. Subfields, fields, and domains are derived in primary-first order through `openalex_topics → openalex_subfields → openalex_fields → openalex_domains` rather than stored redundantly on resources.
+Each resource stores `topics` (subjects taught), `prerequisiteTopics` (assumed background subjects, `[]` if none), and `keywords`. Subfields, fields, and domains for taught browsing and tier readiness are derived in primary-first order from `topics` through `openalex_topics → openalex_subfields → openalex_fields → openalex_domains` rather than stored redundantly on resources.
 
 ## Resources
 
@@ -46,6 +46,7 @@ Each resource stores only `topics` and `keywords`. Subfields, fields, and domain
   "format": "Book",
   "tier": 2,
   "topics": ["T10853"],
+  "prerequisiteTopics": ["T10136"],
   "keywords": ["cognitive-behavioral-therapy", "depression"],
   "areas": ["Cognition"],
   "url": "https://example.com/book",
@@ -58,7 +59,7 @@ Each resource stores only `topics` and `keywords`. Subfields, fields, and domain
 }
 ```
 
-Choose a format from `YouTube playlist`, `Course`, `Book`, `Textbook`, `Article`, and `Other`. Supply a non-empty, unique `topics` array of verified OpenAlex topic IDs (primary topic first) and a unique `keywords` array of verified OpenAlex keyword slugs (may be empty `[]`). Legacy `subjects` are rejected.
+Choose a format from `YouTube playlist`, `Course`, `Book`, `Textbook`, `Article`, and `Other`. Supply a non-empty, unique `topics` array of verified OpenAlex topic IDs taught by the resource (primary taught topic first), a required unique `prerequisiteTopics` array of verified OpenAlex topic IDs assumed as prior background (may be empty `[]` for introductory works), and a unique `keywords` array of verified OpenAlex keyword slugs (may be empty `[]`). Legacy `subjects` are rejected.
 
 `creator`, `url`, `description`, and `notes` can be empty strings. Use a full HTTP or HTTPS URL for a resource link. Follow the [catalog editing rules](../AGENTS.md#rules) for sourced descriptions and Kian's own notes.
 
@@ -129,6 +130,6 @@ Put published writing in `content`. Use `url` for an HTTP or HTTPS link to a vid
 
 ## Validation and origin
 
-The browser fetches the catalog from `/api/library` through [src/library.ts](../src/library.ts); `/api/taxonomy` also serves the OpenAlex taxonomy from SQLite. The Node server seeds SQLite (with `PRAGMA foreign_keys = ON` and relational OpenAlex tables `openalex_domains`, `openalex_fields`, `openalex_subfields`, `openalex_topics`, `openalex_keywords`, `resource_topics`, and `resource_keywords`) from [the published library](../data/library.json) after validation, then queries it for each API response; SQLite is derived state, never the source of truth. API responses include the computed readiness status, while the file stores only `planned`, `learning`, or `completed`. The [data model](../src/model.ts) validates OpenAlex ID formats, display names, `topic → subfield → field → domain` integrity, Field-keyed `disciplines`, links from practice entries to resource IDs, and computes prerequisite readiness. The [command-line validator](../scripts/validate-data.mjs) uses the same function. It exits with an error when the file is unreadable, invalid JSON, or violates the data contract. Invalid data also fails server startup before the existing database is replaced. `npm run db:sync` performs the same validate-and-sync step explicitly during development.
+The browser fetches the catalog from `/api/library` through [src/library.ts](../src/library.ts); `/api/taxonomy` also serves the OpenAlex taxonomy from SQLite. The Node server seeds SQLite (with `PRAGMA foreign_keys = ON` and relational OpenAlex tables `openalex_domains`, `openalex_fields`, `openalex_subfields`, `openalex_topics`, `openalex_keywords`, `resource_topics`, `resource_prerequisite_topics`, and `resource_keywords`) from [the published library](../data/library.json) after validation, then queries it for each API response; SQLite is derived state, never the source of truth. API responses include the computed readiness status, while the file stores only `planned`, `learning`, or `completed`. The [data model](../src/model.ts) validates OpenAlex ID formats, display names, `topic → subfield → field → domain` integrity, Field-keyed `disciplines`, links from practice entries to resource IDs, and computes prerequisite readiness. The [command-line validator](../scripts/validate-data.mjs) uses the same function. It exits with an error when the file is unreadable, invalid JSON, or violates the data contract. Invalid data also fails server startup before the existing database is replaced. `npm run db:sync` performs the same validate-and-sync step explicitly during development.
 
 The first seven resources came from the original curriculum. Their IDs, titles, authors, links, and tiers were retained. The restoration started with zero recorded progress and an empty practice list because the source contained resource records alone. Creation timestamps on the restored entries record when they entered the published catalog, and update timestamps record later edits. [Original curriculum](https://github.com/klever-lab/klever-academy/blob/7642e74/js/curriculum.js)

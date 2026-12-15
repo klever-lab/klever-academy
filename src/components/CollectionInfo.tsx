@@ -16,7 +16,7 @@ export function CollectionInfo({ collection, onClose }: { collection: 'resources
           <section>
             <h3><Library aria-hidden="true" />Browsing</h3>
             <p>Find resources by status, OpenAlex taxonomy (domain, field, subfield, topic, or keyword), format, or tier. Selecting a domain, field, or subfield narrows deeper levels; keywords browse independently across the catalog.</p>
-            <p>Open a title for its description, notes, related practice, and a link to the original material.</p>
+            <p>Taxonomy filters and default topic columns reflect subjects taught by each resource. Open a title for its topics taught, any assumed prerequisite topics (also toggleable under Columns), notes, related practice, and source link.</p>
           </section>
           <section>
             <h3><BookOpen aria-hidden="true" />Learning progress</h3>

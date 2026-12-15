@@ -18,11 +18,12 @@ export const resourceColumns: TableColumn[] = [
   { key: 'title', title: 'Resource', required: true, width: 340, minWidth: 220 },
   { key: 'creator', title: 'Creator', wrap: true, width: 200 },
   { key: 'format', title: 'Format', choices: resourceFormats.map(value => ({ value, label: value })), width: 130 },
-  { key: 'domains', title: 'Domains', choices: [], wrap: true, width: 170 },
-  { key: 'fields', title: 'Fields', choices: [], wrap: true, width: 210 },
-  { key: 'subfields', title: 'Subfields', choices: [], wrap: true, width: 220 },
-  { key: 'topics', title: 'Topics', choices: [], wrap: true, width: 250 },
-  { key: 'keywords', title: 'Keywords', choices: [], wrap: true, width: 220 },
+  { key: 'domains', title: 'Domains', choices: [], wrap: true, width: 150 },
+  { key: 'fields', title: 'Fields', choices: [], wrap: true, width: 190 },
+  { key: 'subfields', title: 'Subfields', choices: [], wrap: true, width: 210 },
+  { key: 'topics', title: 'Topics', choices: [], wrap: true, width: 240 },
+  { key: 'prerequisiteTopics', title: 'Prerequisite topics', choices: [], wrap: true, width: 240 },
+  { key: 'keywords', title: 'Keywords', choices: [], wrap: true, width: 190 },
   { key: 'tier', title: 'Tier', choices: resourceTiers.map(tier => ({ value: String(tier.value), label: tier.numeral })), number: { min: 1, max: 5 }, width: 110 },
   { key: 'progress', title: 'Progress', number: { min: 0, max: 100 }, minWidth: 156, width: 180 },
   { key: 'status', title: 'Status', choices: ['prerequisites', 'planned', 'learning', 'completed'].map(value => ({ value, label: statusLabels[value] })), width: 150 },
@@ -57,6 +58,7 @@ export function resourceColumnDefinitions(library: Library): TableColumn[] {
     fields: sortedChoices(derivedByResource.flatMap(d => d.fields), library.taxonomy.fields),
     subfields: sortedChoices(derivedByResource.flatMap(d => d.subfields), library.taxonomy.subfields),
     topics: sortedChoices(library.resources.flatMap(resource => resource.topics), library.taxonomy.topics),
+    prerequisiteTopics: sortedChoices(library.resources.flatMap(resource => resource.prerequisiteTopics), library.taxonomy.topics),
     keywords: sortedChoices(library.resources.flatMap(resource => resource.keywords), library.taxonomy.keywords),
   };
   return resourceColumns.map(column => column.key in choicesByKey ? { ...column, choices: choicesByKey[column.key] } : column);
@@ -79,6 +81,7 @@ export function collectionModel(library: Library): TableModel<LearningItem> {
         case 'fields': return 'topics' in item ? derivedById.get(item.id)!.fields.map(id => library.taxonomy.fields[id].name) : null;
         case 'subfields': return 'topics' in item ? derivedById.get(item.id)!.subfields.map(id => library.taxonomy.subfields[id].name) : null;
         case 'topics': return 'topics' in item ? item.topics.map(id => library.taxonomy.topics[id].name) : null;
+        case 'prerequisiteTopics': return 'prerequisiteTopics' in item ? (item.prerequisiteTopics.length ? item.prerequisiteTopics.map(id => library.taxonomy.topics[id].name) : null) : null;
         case 'keywords': return 'topics' in item ? (item.keywords.length ? item.keywords.map(id => library.taxonomy.keywords[id].name) : null) : null;
         case 'subject': return 'subject' in item ? item.subject : null;
         case 'tier': return 'tier' in item ? item.tier : null;
@@ -115,6 +118,7 @@ export function collectionModel(library: Library): TableModel<LearningItem> {
         case 'fields': return derived.fields.includes(choice);
         case 'subfields': return derived.subfields.includes(choice);
         case 'topics': return item.topics.includes(choice);
+        case 'prerequisiteTopics': return item.prerequisiteTopics.includes(choice);
         case 'keywords': return item.keywords.includes(choice);
         default: return undefined;
       }
@@ -149,6 +153,7 @@ export function renderCollectionCell(
     case 'fields':
     case 'subfields':
     case 'topics':
+    case 'prerequisiteTopics':
     case 'keywords': {
       const value = model.value(item, column.key);
       return Array.isArray(value) && value.length ? <TagList label={column.title} values={value} /> : <span className="muted">—</span>;

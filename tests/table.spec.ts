@@ -14,6 +14,7 @@ const resource = (id: string, title: string, patch: Partial<Resource> = {}): Res
   format: 'Book',
   tier: 2,
   topics: ['T10006'],
+  prerequisiteTopics: [],
   keywords: ['psychotherapy'],
   url: '',
   description: '',
@@ -30,8 +31,8 @@ const fixture: Library = {
   taxonomy: testTaxonomy,
   disciplines: testDisciplines,
   resources: [
-    resource('gamma', 'Gamma', { topics: ['T10004', 'T10005'], keywords: ['neuroscience'], status: 'completed', progress: 100 }),
-    resource('epsilon', 'Epsilon', { creator: 'Zed', topics: ['T10006', 'T10005'], keywords: ['psychotherapy', 'neuroscience'] }),
+    resource('gamma', 'Gamma', { topics: ['T10004', 'T10005'], prerequisiteTopics: ['T10008'], keywords: ['neuroscience'], status: 'completed', progress: 100 }),
+    resource('epsilon', 'Epsilon', { creator: 'Zed', topics: ['T10006', 'T10005'], prerequisiteTopics: ['T10001', 'T10008'], keywords: ['psychotherapy', 'neuroscience'] }),
     resource('beta', 'Beta', { creator: 'Zed', format: 'Article', topics: ['T10001'], keywords: [], tier: 1, status: 'planned', progress: 0 }),
     resource('delta', 'Delta', { creator: '', format: 'Course', topics: ['T10007'], keywords: [], tier: 3 }),
     resource('alpha', 'Alpha', { notes: 'A note with "quotes", and a comma.\nSecond paragraph.' }),
@@ -170,14 +171,33 @@ test('column filters combine across fields and numeric filters respect validity 
   await expect(page.getByRole('group', { name: 'Column filters', exact: true })).toHaveCount(0);
 });
 
+async function expectStackedVertically(list: ReturnType<Page['locator']>) {
+  const items = list.getByRole('listitem');
+  const count = await items.count();
+  expect(count).toBeGreaterThan(1);
+  let previousBottom = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const box = (await items.nth(i).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(previousBottom);
+    previousBottom = box.y + box.height;
+  }
+  const beforeContent = await items.nth(1).evaluate(item => getComputedStyle(item, '::before').content);
+  expect(beforeContent).toBe('none');
+}
+
 test('OpenAlex taxonomy columns display, filter by ID, ignore empty keywords, sync with quick filters, and export names', async ({ page }) => {
   await load(page);
   await expect(grid(page).locator('tbody tr').nth(0).getByRole('list', { name: 'Fields', exact: true }).getByRole('listitem')).toHaveText(['Neuroscience']);
-  await expect(grid(page).locator('tbody tr').nth(1).getByRole('list', { name: 'Fields', exact: true }).getByRole('listitem')).toHaveText(['Psychology', 'Neuroscience']);
+  const epsilonRow = grid(page).locator('tbody tr').nth(1);
+  const epsilonFields = epsilonRow.getByRole('list', { name: 'Fields', exact: true });
+  await expect(epsilonFields.getByRole('listitem')).toHaveText(['Psychology', 'Neuroscience']);
+  await expectStackedVertically(epsilonFields);
+  await expectStackedVertically(epsilonRow.getByRole('list', { name: 'Topics', exact: true }));
 
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   await page.getByRole('group', { name: 'Table columns', exact: true }).getByRole('checkbox', { name: 'Keywords', exact: true }).check();
   await page.keyboard.press('Escape');
+  await expectStackedVertically(epsilonRow.getByRole('list', { name: 'Keywords', exact: true }));
 
   const keywordsMenu = await options(page, 'Keywords');
   await expect(keywordsMenu.getByRole('checkbox', { name: /null/i })).toHaveCount(0);
@@ -206,6 +226,66 @@ test('OpenAlex taxonomy columns display, filter by ID, ignore empty keywords, sy
   expect(csv).toContain('"Psychology, Neuroscience"');
   expect(csv).toContain('"Psychotherapy Techniques, Neural and Behavioral Studies"');
   expect(csv).toContain('"psychotherapy, neuroscience"');
+
+  await page.getByRole('button', { name: 'Details for Epsilon', exact: true }).click();
+  const detailKeywords = page.getByRole('dialog').getByRole('list', { name: 'Keywords', exact: true });
+  const listBox = (await detailKeywords.boundingBox())!;
+  const firstKeyword = (await detailKeywords.getByRole('listitem').nth(0).boundingBox())!;
+  const secondKeyword = (await detailKeywords.getByRole('listitem').nth(1).boundingBox())!;
+  expect(Math.abs(firstKeyword.x - listBox.x)).toBeLessThan(2);
+  expect(secondKeyword.x).toBeGreaterThan(firstKeyword.x);
+  expect(Math.abs(secondKeyword.y - firstKeyword.y)).toBeLessThan(2);
+  await page.keyboard.press('Escape');
+});
+
+test('Prerequisite topics column toggles, filters by ID without null choices, sorts, exports names, isolates taught filters, and resets on reload', async ({ page }) => {
+  await load(page);
+  await expect(page.getByRole('button', { name: 'Sort by Prerequisite topics', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page.getByRole('group', { name: 'Table columns', exact: true }).getByRole('checkbox', { name: 'Prerequisite topics', exact: true }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Sort by Prerequisite topics', exact: true })).toBeVisible();
+  await expectStackedVertically(grid(page).locator('tbody tr').nth(1).getByRole('list', { name: 'Prerequisite topics', exact: true }));
+
+  // Sorting ascending puts Linear Algebra... (Epsilon) before Molecular Biology... (Gamma) and empty rows last
+  await page.getByRole('button', { name: 'Sort by Prerequisite topics', exact: true }).click();
+  expect((await rowNames(page)).slice(0, 2)).toEqual(['Epsilon', 'Gamma']);
+
+  // Sorting descending puts Gamma before Epsilon and empty rows still last
+  await page.getByRole('button', { name: 'Sort by Prerequisite topics', exact: true }).click();
+  expect((await rowNames(page)).slice(0, 2)).toEqual(['Gamma', 'Epsilon']);
+  await page.getByRole('button', { name: 'Clear sorting', exact: true }).click();
+
+  // Column filter uses OpenAlex ID choices and omits bogus "null" choice
+  const prereqMenu = await options(page, 'Prerequisite topics');
+  await expect(prereqMenu.getByRole('checkbox', { name: /null/i })).toHaveCount(0);
+  await prereqMenu.getByRole('checkbox', { name: 'Include Molecular Biology and Genetics', exact: true }).check();
+  await page.keyboard.press('Escape');
+  expect(await rowNames(page)).toEqual(['Gamma', 'Epsilon']);
+  await expect(page.getByRole('button', { name: 'Prerequisite topics: Molecular Biology and Genetics', exact: true })).toBeVisible();
+
+  // Prerequisite-only topic T10008 stays excluded from taught Topic and Field quick filters
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Filter by topic', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Filter by topic', exact: true })).not.toContainText('Molecular Biology and Genetics');
+  await page.keyboard.press('Escape');
+
+  // Taught Topic filter for T10001 matches Beta (teaches T10001), not Epsilon (only has T10001 as prerequisite)
+  await page.getByRole('button', { name: 'Remove Prerequisite topics filter', exact: true }).click();
+  await chooseOption(page, 'Filter by topic', 'Linear Algebra and Matrix Analysis');
+  expect(await rowNames(page)).toEqual(['Beta']);
+  await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV', exact: true }).click()]);
+  const csv = await readFile((await download.path())!, 'utf8');
+  expect(csv).toContain('"Prerequisite topics"');
+  expect(csv).toContain('"Linear Algebra and Matrix Analysis, Molecular Biology and Genetics"');
+  expect(csv).toContain('"Molecular Biology and Genetics"');
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sort by Prerequisite topics', exact: true })).toHaveCount(0);
+  await expect(grid(page).locator('tbody tr')).toHaveCount(5);
 });
 
 test('resource marks use one tone for each OpenAlex domain', async ({ page }) => {

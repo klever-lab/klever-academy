@@ -187,6 +187,8 @@ main:focus { outline: none; }
 .subject-list > li + li::before { content: '·'; margin-right: 8px; color: var(--faint); }
 .eyebrow .subject-list { justify-content: flex-start; }
 .detail-section .subject-list { justify-content: flex-start; }
+.collection-table .subject-list { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; line-height: 1.35; }
+.collection-table .subject-list > li + li::before { content: none; }
 .topic-lineage-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .topic-lineage-list li { overflow-wrap: anywhere; }
 .topic-lineage-list strong { color: var(--ink); font-weight: 500; }
