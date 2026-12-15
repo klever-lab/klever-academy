@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, CircleHelp, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { loadArenaProfile, loadArenaStats } from '../arena';
 import type { ArenaProfile, ArenaStanding, ArenaStats } from '../arena';
 import { Dialog } from './ui';
@@ -14,7 +14,7 @@ function formatDate(epochSeconds: number): string {
   });
 }
 
-export function ArenaView({ onHelp }: { onHelp: () => void }) {
+export function ArenaView() {
   const [stats, setStats] = useState<ArenaStats | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -65,15 +65,12 @@ export function ArenaView({ onHelp }: { onHelp: () => void }) {
             Recent debates<span>{stats?.recent_matches.length ?? 0}</span>
           </button>
         </div>
-        <button type="button" className="button quiet help-button" onClick={refresh} disabled={loading}>
+        <button type="button" className="button quiet arena-action" onClick={refresh} disabled={loading}>
           <RefreshCw size={15} aria-hidden="true" focusable="false" />Refresh
         </button>
-        <a className="button quiet help-button" href={repoUrl} target="_blank" rel="noopener noreferrer">
+        <a className="button quiet arena-action" href={repoUrl} target="_blank" rel="noopener noreferrer">
           Repository<ArrowUpRight size={14} aria-hidden="true" focusable="false" />
         </a>
-        <button type="button" className="button quiet help-button" aria-haspopup="dialog" onClick={onHelp}>
-          <CircleHelp size={16} aria-hidden="true" focusable="false" />Help
-        </button>
       </div>
 
       {error && (

@@ -56,7 +56,17 @@ test('Arena tab displays live Argument Arena standings, matches, and player deta
   await page.getByRole('button', { name: 'Alice' }).click();
   await expect(page.getByRole('dialog', { name: 'Alice' })).toBeVisible();
   await expect(page.getByText(/Generated profile insights are private/)).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'About Argument Arena' })).toHaveCount(0);
   await page.keyboard.press('Escape');
+
+  const help = page.getByRole('button', { name: 'Help', exact: true });
+  await expect(help).toBeVisible();
+  await help.click();
+  const arenaHelp = page.getByRole('dialog', { name: 'About Argument Arena', exact: true });
+  await expect(arenaHelp).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeFocused();
 
   await page.getByRole('button', { name: /Recent debates/ }).click();
   await expect(page.getByText('Chess clocks improve debate rigor')).toBeVisible();

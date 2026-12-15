@@ -461,7 +461,7 @@ test('header search filters commands and returns focus after actions and dismiss
   const input = dialog.getByRole('combobox', { name: 'Search commands', exact: true });
   await expect(input).toBeFocused();
   await expect(launcher).toHaveAttribute('aria-expanded', 'true');
-  await expect(dialog.getByRole('option')).toHaveCount(4);
+  await expect(dialog.getByRole('option')).toHaveCount(5);
   await expect(dialog.getByRole('option', { name: 'Jump to…', exact: true })).toHaveAttribute('aria-selected', 'true');
   await input.fill('tHeMe');
   await expect(dialog.getByRole('option', { name: 'Toggle theme', exact: true })).toBeVisible();
@@ -564,24 +564,98 @@ test('related and independent practice can be browsed and linked work opens safe
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 });
 
-test('Help appears beneath View source and opens the current collection guide without a visible page title', async ({ page }) => {
+test('Help sits in the top header on desktop and phone viewports, opens by click, ?, or command palette, and includes read-only guide links', async ({ page }) => {
   await useFixture(page);
+  const launcher = page.getByRole('button', { name: 'Open search and commands', exact: true });
   const help = page.getByRole('button', { name: 'Help', exact: true });
-  const source = (await page.getByRole('link', { name: 'View source', exact: true }).boundingBox())!;
-  const button = (await help.boundingBox())!;
-  expect(button.y).toBeGreaterThan(source.y + source.height);
-  expect(Math.abs(button.x + button.width - source.x - source.width)).toBeLessThan(8);
+  const source = page.getByRole('link', { name: 'View source', exact: true });
+
+  await expect(help).toBeVisible();
+  await expect(help).toHaveAttribute('aria-keyshortcuts', '?');
+  await expect(help.locator('svg')).toBeVisible();
+  const topbarBox = (await page.locator('.topbar-utilities').boundingBox())!;
+  const helpBox = (await help.boundingBox())!;
+  const sourceBox = (await source.boundingBox())!;
+  expect(helpBox.x).toBeGreaterThanOrEqual(topbarBox.x);
+  expect(helpBox.x + helpBox.width).toBeLessThanOrEqual(topbarBox.x + topbarBox.width + 1);
+  expect(Math.abs(helpBox.y - sourceBox.y)).toBeLessThan(8);
+
+  // Reachable via Tab directly from the top header
+  await launcher.focus();
+  await page.keyboard.press('Tab');
+  await expect(help).toBeFocused();
+
   for (const [path, title] of [['resources', 'About learning resources'], ['practice', 'About practice']]) {
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: path === 'resources' ? 'Resources' : /^Practice/ }).click();
     await expect.poll(() => page.locator('main h1').evaluate(heading => {
       const bounds = heading.getBoundingClientRect(); return bounds.width <= 1 && bounds.height <= 1;
     })).toBe(true);
+
+    // Click opens Help and Escape restores focus to the Help button
     await help.click();
     const dialog = page.getByRole('dialog', { name: title, exact: true });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(/read-only/i);
+    await expect(dialog).toContainText(/reset when you reload/i);
+    await expect(dialog.getByRole('link', { name: 'Catalog editing guide', exact: true })).toHaveAttribute('href', 'https://github.com/klever-lab/klever-academy/blob/main/docs/learning-data.md');
+    await expect(dialog.getByRole('link', { name: 'Publishing guide', exact: true })).toHaveAttribute('href', 'https://github.com/klever-lab/klever-academy/blob/main/docs/publishing.md');
     await expect(dialog.getByRole('link', { name: 'KLEVER', exact: true })).toHaveAttribute('href', 'https://github.com/klever-lab');
+    // '?' is ignored when a modal is already open
+    await page.keyboard.press('?');
+    await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await expect(help).toBeFocused();
+
+    // '?' opens Help from non-input focus and Escape restores focus to that control
+    const allTab = page.getByRole('button', { name: path === 'resources' ? /^All resources/ : /^All practice/ });
+    await allTab.focus();
+    await page.keyboard.press('?');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(allTab).toBeFocused();
+
+    // Command palette opens Help and Escape restores focus to the launcher
+    await page.keyboard.press('Control+k');
+    const commands = page.getByRole('dialog', { name: 'Search and commands', exact: true });
+    await commands.getByRole('combobox', { name: 'Search commands', exact: true }).fill('help');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(launcher).toBeFocused();
+  }
+
+  // '?' is ignored while typing in search input
+  const searchbox = page.getByRole('searchbox');
+  await searchbox.focus();
+  await searchbox.type('?');
+  await expect(searchbox).toHaveValue('?');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await searchbox.fill('');
+  await help.focus();
+
+  // Keyboard shortcuts modal lists Help (?)
+  await page.keyboard.press('Alt+/');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true });
+  await expect(shortcuts).toBeVisible();
+  await expect(shortcuts.locator('div', { has: page.getByText('Help', { exact: true }) })).toContainText('?');
+  await page.keyboard.press('Escape');
+
+  // Phone viewport (~375px): Help stays clearly visible in one row beside the brand with no clipping or overflow
+  await page.setViewportSize({ width: 375, height: 844 });
+  for (const linkName of ['Resources', /^Practice/]) {
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: linkName }).click();
+    await expect(help).toBeVisible();
+    const brandBox = (await page.getByRole('link', { name: 'KLEVER Academy home', exact: true }).boundingBox())!;
+    const phoneHelpBox = (await help.boundingBox())!;
+    expect(phoneHelpBox.height).toBeGreaterThanOrEqual(36);
+    expect(phoneHelpBox.width).toBeGreaterThanOrEqual(60);
+    expect(phoneHelpBox.x).toBeGreaterThan(brandBox.x + brandBox.width);
+    expect(phoneHelpBox.x + phoneHelpBox.width).toBeLessThanOrEqual(375);
+    expect(Math.abs(phoneHelpBox.y - brandBox.y)).toBeLessThan(12);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   }
 });
 
